@@ -1484,30 +1484,29 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 }
             });
 
-            // The user menu goes after the last item on the header's top row.
-            // Some pages get a second row in the header (e.g. another plugin's
-            // breadcrumb trail, "Shows / Series / Season"), which the user
-            // menu must stay above, so the end of the toolbar is not enough.
+            // The user menu goes after the last item holding header icons.
+            // This goes by what the items are, not where they are drawn:
+            // moving the user menu changes how the header wraps, so a choice
+            // based on positions could keep changing its mind and make the
+            // header flicker. Items without icons, such as another plugin's
+            // breadcrumb row ("Shows / Series / Season"), stay after it.
             const shown = (el) => el !== top && el.tagName !== 'STYLE' && el.tagName !== 'SCRIPT'
-                && el.getClientRects().length > 0;
+                && !el.classList.contains('customTabsHidden') && !el.classList.contains('customTabsEmptyWrapper');
+            const iconSelector = 'button, a[href], [role="button"]';
+            const holdsIcons = (el) => {
+                const controls = el.matches(iconSelector) ? [el] : Array.from(el.querySelectorAll(iconSelector));
+                return controls.some((c) => !this.isHeaderMenuButton(c) && !this.isHeaderBackButton(c)
+                    && !this.isHomeLink(c) && this.isIconControl(c));
+            };
             const others = Array.from(row.children).filter(shown);
-            const menuButton = others.find((el) => this.isHeaderMenuButton(el));
-            const reference = menuButton || others[0];
-            if (reference) {
-                const line = reference.getBoundingClientRect();
-                const onTopRow = (el) => {
-                    const box = el.getBoundingClientRect();
-                    return box.top < line.bottom && box.bottom > line.top;
-                };
-                const last = others.slice().reverse().find(onTopRow);
-                if (last) {
-                    let previous = top.previousElementSibling;
-                    while (previous && !shown(previous)) {
-                        previous = previous.previousElementSibling;
-                    }
-                    if (previous !== last) {
-                        last.after(top);
-                    }
+            const last = others.filter((el) => el !== bar && holdsIcons(el)).pop();
+            if (last) {
+                let previous = top.previousElementSibling;
+                while (previous && !shown(previous)) {
+                    previous = previous.previousElementSibling;
+                }
+                if (previous !== last) {
+                    last.after(top);
                 }
             }
             top.classList.add('customTabsPinnedRight');
@@ -1532,6 +1531,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     row.style.removeProperty('padding-right');
                     delete row.dataset.ctInset;
                 }
+                delete row.dataset.ctInsetBase;
                 return;
             }
 
@@ -1549,8 +1549,17 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 return;
             }
 
+            // Only ever less than Jellyfin's own padding: more could make the
+            // header wrap, which moves things and changes the measurement
+            if (!row.dataset.ctInsetBase) {
+                row.dataset.ctInsetBase = String(parseFloat(getComputedStyle(row).paddingRight) || 0);
+            }
+            const base = parseFloat(row.dataset.ctInsetBase) || 0;
             const padding = parseFloat(getComputedStyle(row).paddingRight) || 0;
-            const wanted = Math.max(0, Math.round(padding + leftGap - rightGap));
+            const wanted = Math.min(base, Math.max(0, Math.round(padding + leftGap - rightGap)));
+            if (Math.abs(wanted - padding) < 1) {
+                return;
+            }
             row.style.setProperty('padding-right', wanted + 'px', 'important');
             row.dataset.ctInset = String(wanted);
 
@@ -1558,9 +1567,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 this.insetResizeWatched = true;
                 window.addEventListener('resize', () => {
                     // Start again from Jellyfin's own padding at the new width
-                    document.querySelectorAll('[data-ct-inset]').forEach((el) => {
+                    document.querySelectorAll('[data-ct-inset], [data-ct-inset-base]').forEach((el) => {
                         el.style.removeProperty('padding-right');
                         delete el.dataset.ctInset;
+                        delete el.dataset.ctInsetBase;
                     });
                     this.scheduleModernSync();
                 });
