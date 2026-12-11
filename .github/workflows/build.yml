@@ -5,7 +5,15 @@ on:
     branches: ["**"]
     tags: ["v*"]
   pull_request:
+  # Actions -> Build -> Run workflow on main, with a version such as 1.2.3, publishes a production release:
+  # it creates the vX.Y.Z tag and GitHub release and adds the version to manifest.json, the same as pushing a tag.
+  # Leave the version blank for a plain test build.
   workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Release version X.Y.Z (blank = test build only)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -15,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -29,12 +38,31 @@ jobs:
         shell: bash
         env:
           REF: ${{ github.ref }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
           # Tag v1.2.3 -> 1.2.3.0.
           # Anything else is a test build: <latest release>.<100 + commit count>, e.g. 1.0.3.123. That is newer than the
           # installed release (so Jellyfin loads the test build) and older than the next release (which replaces it).
           # Local builds use the same rule (see CLAUDE.md), so a commit gets the same number wherever it's built.
-          if [[ "$REF" == refs/tags/v* ]]; then
+          tag=""
+          if [[ -n "$RELEASE_VERSION" ]]; then
+            # Release from the button: only from main, only X.Y.Z, and never a version that already exists.
+            if [[ "$REF" != refs/heads/main ]]; then
+              echo "::error::Run the release from main, not $REF."
+              exit 1
+            fi
+            if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Release version must look like 1.2.3, got: $RELEASE_VERSION"
+              exit 1
+            fi
+            tag="v$RELEASE_VERSION"
+            if git rev-parse -q --verify "refs/tags/$tag" >/dev/null || [[ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]]; then
+              echo "::error::$tag already exists. A release's version can't be reused; pick the next one."
+              exit 1
+            fi
+            v="$RELEASE_VERSION.0"
+          elif [[ "$REF" == refs/tags/v* ]]; then
+            tag="${REF#refs/tags/}"
             v="${REF#refs/tags/v}"
             if [[ ! "$v" =~ ^[0-9]+(\.[0-9]+){0,3}$ ]]; then
               echo "::error::Tag must look like v1.2.3 (digits and dots only), got: $v"
@@ -50,6 +78,7 @@ jobs:
             v="${a:-1}.${b:-0}.${c:-0}.$((100 + $(git rev-list --count HEAD)))"
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Building version $v"
 
       - name: Build
@@ -82,13 +111,13 @@ jobs:
           path: package/
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_version != ''
         with:
           name: release-zip
           path: custom-tabs_${{ steps.version.outputs.version }}.zip
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_version != '')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -105,7 +134,7 @@ jobs:
         shell: bash
         env:
           TAG_SHA: ${{ github.sha }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.build.outputs.tag }}
         run: |
           main_sha="$(git rev-parse HEAD)"
           if [[ "$TAG_SHA" != "$main_sha" ]]; then
@@ -117,8 +146,11 @@ jobs:
         with:
           name: release-zip
 
+      # For a button release this also creates the tag, on the commit that was built.
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
+          tag_name: ${{ needs.build.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: custom-tabs_${{ needs.build.outputs.version }}.zip
           generate_release_notes: true
 
@@ -128,7 +160,7 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ needs.build.outputs.version }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.build.outputs.tag }}
           REPO: ${{ github.repository }}
         run: |
           zip="custom-tabs_${VERSION}.zip"
