@@ -111,7 +111,7 @@ jobs:
           path: package/
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_version != ''
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_version != '' || (github.event_name == 'push' && github.ref == 'refs/heads/beta')
         with:
           name: release-zip
           path: custom-tabs_${{ steps.version.outputs.version }}.zip
@@ -183,3 +183,74 @@ jobs:
           git add manifest.json
           git commit -m "manifest: add ${VERSION}"
           git push origin HEAD:main
+
+  # Every push to the `beta` branch publishes a beta: a GitHub pre-release plus an entry in manifest-beta.json on main.
+  # The combined catalog's beta repository (KyleRobi Beta) lists manifest-beta.json, the main one lists manifest.json,
+  # so production installs keep the latest tagged release. Beta versions are numbered like test builds
+  # (<latest release>.<100 + commit count>), so the next real release outranks them.
+  beta:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/beta'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: beta-manifest
+      cancel-in-progress: false
+    env:
+      TARGET_ABI: "12.0.0.0"   # keep in step with the release job
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-zip
+
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          tag_name: beta-${{ needs.build.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Beta ${{ needs.build.outputs.version }}
+          prerelease: true
+          make_latest: false
+          files: custom-tabs_${{ needs.build.outputs.version }}.zip
+          body: |
+            Beta build from the `beta` branch (${{ github.sha }}).
+            Offered only by the KyleRobi Beta plugin repository. Production installs stay on the latest release.
+
+      - name: Update manifest-beta.json
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          tag="beta-${VERSION}"
+          zip="custom-tabs_${VERSION}.zip"
+          url="https://github.com/${REPO}/releases/download/${tag}/${zip}"
+          curl -fsSL --retry 5 --retry-delay 5 -o published.zip "$url"
+          if ! cmp -s published.zip "$zip"; then
+            echo "::error::The file at $url doesn't match the build."
+            exit 1
+          fi
+          rm published.zip
+          if [[ ! -f manifest-beta.json ]]; then
+            # Same plugin details as manifest.json, with only beta versions.
+            python3 -I -c 'import json; m = json.load(open("manifest.json")); [p.update(versions=[]) for p in m]; json.dump(m, open("manifest-beta.json", "w"), indent=2)'
+          fi
+          python3 -I scripts/update_manifest.py manifest-beta.json \
+            --version "$VERSION" \
+            --zip "$zip" \
+            --url "$url" \
+            --target-abi "$TARGET_ABI" \
+            --changelog "Beta. See https://github.com/${REPO}/releases/tag/${tag}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest-beta.json
+          git commit -m "manifest-beta: add ${VERSION}"
+          for i in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            git pull --rebase origin main
+          done
+          exit 1

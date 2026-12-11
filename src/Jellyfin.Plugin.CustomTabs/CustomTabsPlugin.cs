@@ -23,6 +23,11 @@ public class CustomTabsPlugin : BasePlugin<PluginConfiguration>, IHasPluginConfi
 
     public override void UpdateConfiguration(BasePluginConfiguration configuration)
     {
+        if (configuration is PluginConfiguration incoming)
+        {
+            incoming.Tabs = PluginConfiguration.DistinctTabs(incoming.Tabs);
+        }
+
         base.UpdateConfiguration(configuration);
 
         if (configuration is PluginConfiguration config)

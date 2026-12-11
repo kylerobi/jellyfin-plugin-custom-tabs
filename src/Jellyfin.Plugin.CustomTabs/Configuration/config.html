@@ -262,8 +262,13 @@
                         }).filter(function (o) { return o.Title || o.Icon || o.ImageUrl || o.HideTitle || o.HideIcon; })
                     };
                     
-                    // loop over tab configs
+                    // loop over tab configs, once per id
+                    const savedIds = {};
                     document.querySelectorAll("[data-id=tab-config]").forEach(tabConfig => {
+                        if (savedIds[tabConfig.dataset.tabId]) {
+                            return;
+                        }
+                        savedIds[tabConfig.dataset.tabId] = true;
                         const tab = {
                             Id: tabConfig.dataset.tabId,
                             Title: tabConfig.querySelector("[data-id=txtDisplayText]").value,
@@ -315,7 +320,17 @@
                             // Draw the order lists once all tabs are in, so new
                             // entries get their default places
                             CustomTabsConfig.loading = true;
+                            // Start from an empty list: opening the page again
+                            // used to add every tab a second time, and Save then
+                            // stored each one twice
+                            CustomTabsConfig.configurationWrapper.innerHTML = '';
+                            const seenIds = {};
                             for (var i = 0; i < config.Tabs.length; ++i) {
+                                const id = String(config.Tabs[i].Id || '').toLowerCase();
+                                if (id && seenIds[id]) {
+                                    continue;
+                                }
+                                seenIds[id] = true;
                                 CustomTabsConfig.addCustomTabConfig(config.Tabs[i]);
                             }
                             CustomTabsConfig.loading = false;
@@ -464,6 +479,15 @@
                         CustomTabsConfig.watchInfo(page);
                         CustomTabsConfig.infoize();
                     }
+                    // pageshow fires again each time the page is opened. The
+                    // listeners stay from the first time, so add them once:
+                    // twice made Add new Tab add two tabs and the card toggle
+                    // open and close again.
+                    if (CustomTabsConfig.listenersAdded) {
+                        CustomTabsConfig.loadConfig();
+                        return;
+                    }
+                    CustomTabsConfig.listenersAdded = true;
                     CustomTabsConfig.btnAddCustomTab.addEventListener("click", CustomTabsConfig.addCustomTabNew);
                     CustomTabsConfig.btnSave.addEventListener("click", CustomTabsConfig.saveConfig);
                     document.querySelector("#btnExpandAll").addEventListener("click", () => CustomTabsConfig.setAllCollapsed(false));

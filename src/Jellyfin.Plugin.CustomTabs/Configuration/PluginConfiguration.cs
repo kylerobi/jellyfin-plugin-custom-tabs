@@ -8,7 +8,18 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
 
         // Disabled tabs keep their settings but are left out of the web
         // client entirely, so the remaining tabs keep contiguous indexes.
-        public TabConfig[] GetEnabledTabs() => Tabs.Where(tab => tab.Enabled).ToArray();
+        public TabConfig[] GetEnabledTabs() => DistinctTabs(Tabs).Where(tab => tab.Enabled).ToArray();
+
+        // The settings page once saved each tab twice when it was opened more
+        // than once, which showed the tab twice in the header. Keeps the first
+        // tab with each id (tabs without an id are all kept).
+        public static TabConfig[] DistinctTabs(IEnumerable<TabConfig>? tabs)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            return (tabs ?? Enumerable.Empty<TabConfig>())
+                .Where(tab => tab is not null && (string.IsNullOrEmpty(tab.Id) || seen.Add(tab.Id)))
+                .ToArray();
+        }
 
         // Order of the header tabs, built-in and custom together. Entries are
         // "stock:<label>" for a Jellyfin tab (e.g. "stock:movies", matched on
