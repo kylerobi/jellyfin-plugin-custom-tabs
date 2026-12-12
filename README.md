@@ -23,6 +23,14 @@ Custom Tabs is a Jellyfin plugin which allows users to add custom tabs, reorder 
 
 The plugin has been inspired by, and makes use of the work done by, <a href="https://github.com/BobHasNoSoul/jellyfin-mods?tab=readme-ov-file#add-requests-tab">BobHasNoSoul</a>.
 
+## Screenshot
+
+Screenshots are from a stock Jellyfin 12.4 web client with no custom CSS.
+
+<p align="center">
+  <img src="docs/screenshots/settings.png" width="720" alt="The Custom Tabs settings page: tab order with show/hide switches, header icon order, and an expanded custom tab with its text, placement, icon and HTML content">
+</p>
+
 ## Installation
 
 ### Prerequisites
