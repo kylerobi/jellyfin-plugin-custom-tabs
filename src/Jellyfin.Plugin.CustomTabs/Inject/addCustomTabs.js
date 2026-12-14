@@ -936,6 +936,15 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const hiddenIcons = this.hiddenHeaderIcons || [];
             const menuIcons = this.userMenuHeaderIcons || [];
             const hiddenInHeader = this.hiddenTabs || [];
+            // The header fills in while the page loads, so an element that held a
+            // single icon a moment ago (and was moved to the user menu) can turn
+            // out to hold several. Only single icons are ever moved.
+            document.querySelectorAll('.customTabsInUserMenu').forEach((el) => {
+                if (this.headerControlsIn(el).length > 1) {
+                    el.classList.remove('customTabsInUserMenu');
+                }
+            });
+
             items.forEach((item) => {
                 if (this.ourHeaderButtonIn(item)) {
                     // A custom tab placed as a header icon, left out of the header
