@@ -44,6 +44,12 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
 
         public string[] HiddenHeaderIcons { get; set; } = Array.Empty<string>();
 
+        // Header icons (Jellyfin's own and other plugins', same keys as
+        // HiddenHeaderIcons) shown as items in the user menu instead of the
+        // header. The original button stays in the page, out of sight, and the
+        // menu item clicks it, so its own popup still opens.
+        public string[] UserMenuHeaderIcons { get; set; } = Array.Empty<string>();
+
         // Adds a "Custom Tabs" link to this settings page in the user menu
         // and the Settings page, for admins only
         public bool ShowSettingsLink { get; set; } = true;
