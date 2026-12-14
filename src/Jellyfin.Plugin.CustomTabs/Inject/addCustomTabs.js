@@ -829,6 +829,12 @@ if (typeof window.customTabsPlugin == 'undefined') {
         },
 
         // All keys an item can match in the saved order, best first
+        // Buttons and links inside (or being) a header item
+        headerControlsIn: function(item) {
+            const selector = 'button, a[href], [role="button"]';
+            return (item.matches(selector) ? [item] : []).concat(Array.from(item.querySelectorAll(selector)));
+        },
+
         headerIconKeys: function(item) {
             const ours = this.ourHeaderButtonIn(item);
             if (ours) {
@@ -908,9 +914,22 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 item.classList.toggle('customTabsHidden', hide);
                 // Moved to the user menu: kept in the page (its popup opens
                 // from it) but out of sight
-                const inMenu = !hide && menuIcons.length > 0
-                    && keys.some((key) => menuIcons.indexOf(key) !== -1);
-                item.classList.toggle('customTabsInUserMenu', inMenu);
+                // A group of several icons (another plugin's tray) is never
+                // moved as a whole: its single icons are looked at one by one
+                const controls = this.headerControlsIn(item);
+                if (controls.length <= 1) {
+                    const inMenu = !hide && menuIcons.length > 0
+                        && keys.some((key) => menuIcons.indexOf(key) !== -1);
+                    item.classList.toggle('customTabsInUserMenu', inMenu);
+                } else {
+                    item.classList.remove('customTabsInUserMenu');
+                    controls.forEach((control) => {
+                        const own = controls.some((other) => other !== control && control.contains(other))
+                            ? [] : this.headerIconKeys(control);
+                        control.classList.toggle('customTabsInUserMenu', !hide && menuIcons.length > 0
+                            && own.some((key) => menuIcons.indexOf(key) !== -1));
+                    });
+                }
             });
 
             // Icons inside the tab bar never belong there: Jellyfin Enhanced
