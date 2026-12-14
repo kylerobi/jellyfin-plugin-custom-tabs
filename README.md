@@ -128,5 +128,9 @@ Images (a URL or an upload) normally keep their own colours. Tick **Match the th
 
 A tab named **Anime**, whether a library or a custom tab, shows a cloud icon by default, drawn in the same colour as the other tabs. Setting your own icon or image for the tab, or hiding its icon, takes precedence. The defaults live in `defaultTabIcons` in `Inject/addCustomTabs.js` (a name and an alpha-mask image), so more can be added there.
 
+## Custom CSS examples
+
+Custom tabs are normal Jellyfin header tabs, so Jellyfin's Custom CSS (Dashboard → General → Branding) styles them like the built-in ones. [Jellyfin-CSS](https://github.com/kylerobi/Jellyfin-CSS) has the CSS I use on my own server (rounded, blurred pill tabs), and [docs/menus-tabs-and-others.md](https://github.com/kylerobi/Jellyfin-CSS/blob/main/docs/menus-tabs-and-others.md) covers how it styles the tabs and the side menu.
+
 ## Issues
 If you find an issue with any of the sections or usage of the plugin, please open an issue on GitHub. Please make sure to check the closed issues in case your issue has already been resolved, and also make sure to check the other plugins available from me as another plugin may have experienced the same issue.
