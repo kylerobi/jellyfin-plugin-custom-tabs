@@ -200,6 +200,35 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.ensurePreferencesSettingsLink();
         },
 
+        // A button moved to the user menu stays in the header out of sight. Its
+        // popup opens next to it, so it is put over the profile picture for the
+        // click, where a popup belongs.
+        placeOverAvatar: function(button) {
+            const avatar = document.querySelector('header button[aria-controls="app-user-menu"], header .MuiIconButton-root:has(.MuiAvatar-root)');
+            if (!avatar || !button) {
+                return;
+            }
+            const target = avatar.getBoundingClientRect();
+            const set = (name, value) => button.style.setProperty(name, value, 'important');
+            set('position', 'fixed');
+            set('right', 'auto');
+            set('bottom', 'auto');
+            set('left', '0px');
+            set('top', '0px');
+            set('width', target.width + 'px');
+            set('height', target.height + 'px');
+            // KefinTweaks draws its skin picker about 50px past the right edge
+            // of the button it belongs to
+            const shift = button.hasAttribute('data-kefin-custom-menu-top-right') ? 50 : 0;
+            const own = button.getBoundingClientRect();
+            set('left', (target.left - shift - own.left) + 'px');
+            set('top', (target.top - own.top) + 'px');
+        },
+
+        releasePlacement: function(button) {
+            ['position', 'right', 'bottom', 'left', 'top', 'width', 'height'].forEach((name) => button.style.removeProperty(name));
+        },
+
         // Header icons moved to the user menu (UserMenuHeaderIcons): one
         // menu item each, at the top of the menu, that closes the menu and
         // clicks the original button, which stays in the header out of sight
@@ -272,7 +301,13 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     // After the menu has closed, so the popup isn't closed with it
                     const clickable = target.matches('button, a, [role="button"]') ? target
                         : target.querySelector('button, a, [role="button"]') || target;
-                    setTimeout(() => clickable.click(), 50);
+                    setTimeout(() => {
+                        this.placeOverAvatar(clickable);
+                        clickable.click();
+                        // Popups that open next to the clicked button (KefinTweaks'
+                        // skin picker, Cast, SyncPlay) have been placed by now
+                        setTimeout(() => this.releasePlacement(clickable), 400);
+                    }, 50);
                 });
 
                 const list = template.parentElement;
