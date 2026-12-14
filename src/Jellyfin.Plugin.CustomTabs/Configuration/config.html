@@ -28,6 +28,13 @@
                     </label>
                     <div class="fieldDescription checkboxFieldDescription">Adds a Custom Tabs item that opens this page to the user menu (the profile picture in the header) and to the Admin section of the Settings page. Only administrators see it, next to Jellyfin's Dashboard and Metadata links.</div>
                 </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="customTabCheckboxLabel">
+                        <input type="checkbox" class="customTabCheckbox" id="chkFadeInHeader" checked />
+                        <span>Fade in the header when it has loaded</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Keeps the header's tabs and icons hidden while the page loads and shows them together once they are all in place, so the header doesn't change in steps. The logo stays visible. Shown after at most six seconds even if something is slow. Applies to the newer header layout, from a browser's second visit on.</div>
+                </div>
             </div>
             <div class="customTabOrderSection">
                 <h2 class="sectionTitle">Tab order</h2>
@@ -251,6 +258,7 @@
                     const config = {
                         Tabs: [],
                         ShowSettingsLink: document.querySelector('#chkShowSettingsLink').checked,
+                        FadeInHeader: document.querySelector('#chkFadeInHeader').checked,
                         TabOrder: CustomTabsConfig.orderLists.tabs.order.slice(),
                         HeaderIconOrder: CustomTabsConfig.orderLists.icons.order.slice(),
                         HiddenTabs: CustomTabsConfig.orderLists.tabs.hidden.slice(),
@@ -303,6 +311,7 @@
                             const config = results[0];
                             CustomTabsConfig.stockNames = ['Home', 'Favorites'].concat(results[1]);
                             document.querySelector('#chkShowSettingsLink').checked = config.ShowSettingsLink !== false;
+                            document.querySelector('#chkFadeInHeader').checked = config.FadeInHeader !== false;
                             CustomTabsConfig.orderLists.tabs.order = (config.TabOrder || []).slice();
                             CustomTabsConfig.orderLists.icons.order = (config.HeaderIconOrder || []).slice();
                             CustomTabsConfig.orderLists.tabs.hidden = (config.HiddenTabs || []).map(function (k) { return String(k).toLowerCase(); });

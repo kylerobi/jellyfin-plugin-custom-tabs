@@ -48,6 +48,10 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
         // and the Settings page, for admins only
         public bool ShowSettingsLink { get; set; } = true;
 
+        // Keeps the header's tabs and icons transparent while the page loads
+        // and fades them in together once everything is in place
+        public bool FadeInHeader { get; set; } = true;
+
         // Per-tab changes to Jellyfin's own tabs (renamed, icon changed or
         // hidden, text hidden), keyed like TabOrder ("stock:<label>")
         public StockTabOverride[] TabOverrides { get; set; } = Array.Empty<StockTabOverride>();

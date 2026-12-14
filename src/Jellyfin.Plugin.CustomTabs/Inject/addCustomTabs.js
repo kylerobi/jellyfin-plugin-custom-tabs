@@ -135,6 +135,92 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
         },
 
+        // Until the header is complete (Jellyfin's tabs and icons, this
+        // plugin's tabs, what other plugins add) its tabs and icons stay
+        // transparent and then fade in together. The logo is always visible.
+        // Only on a page load of a signed-in browser that already knows the
+        // settings, never on the sign-in page, and always shown after six
+        // seconds at the latest.
+        startHeaderFade: function() {
+            if (this.fadeStarted) {
+                return;
+            }
+            this.fadeStarted = true;
+
+            let enabled = false;
+            try {
+                const saved = JSON.parse(window.localStorage.getItem(this.bootKey) || 'null');
+                const order = saved && saved.o;
+                const flag = order && (order.FadeInHeader !== undefined ? order.FadeInHeader : order.fadeInHeader);
+                enabled = !!saved && flag !== false
+                    && !!window.localStorage.getItem('jellyfin_credentials')
+                    && !/login|startup|wizard|selectserver|forgotpassword|dashboard|configurationpage/i.test(window.location.hash || '');
+            } catch (e) {
+                enabled = false;
+            }
+            if (!enabled || !document.head) {
+                return;
+            }
+
+            const rest = '.MuiAppBar-root .MuiToolbar-root > .MuiStack-root > :not(a[href="#/"]),'
+                + '.MuiAppBar-root .MuiToolbar-root > :not(.MuiStack-root)';
+            const style = document.createElement('style');
+            style.id = 'customTabsHeaderFade';
+            style.textContent = rest + '{transition:opacity .4s ease}'
+                + 'html.customTabsHold ' + rest.split(',').join(',html.customTabsHold ')
+                + '{opacity:0 !important;pointer-events:none !important}';
+            document.head.appendChild(style);
+            document.documentElement.classList.add('customTabsHold');
+
+            const t0 = performance.now();
+            let last = t0;
+            let kefinDone = false;
+            let timer = 0;
+            const onKefin = () => { kefinDone = true; };
+            document.addEventListener('kefinTweaksHomePainted', onKefin);
+            const observer = new MutationObserver((records) => {
+                for (const record of records) {
+                    const target = record.target && record.target.nodeType === 1 ? record.target : record.target.parentElement;
+                    if (target && target.closest && target.closest('.MuiAppBar-root')) {
+                        last = performance.now();
+                        return;
+                    }
+                }
+            });
+            observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'href', 'title'] });
+
+            const reveal = () => {
+                window.clearInterval(timer);
+                observer.disconnect();
+                document.removeEventListener('kefinTweaksHomePainted', onKefin);
+                document.documentElement.classList.remove('customTabsHold');
+            };
+
+            timer = window.setInterval(() => {
+                const now = performance.now();
+                const elapsed = now - t0;
+                if (elapsed >= 6000) {
+                    reveal();
+                    return;
+                }
+
+                if (!document.querySelector('.MuiAppBar-root .MuiToolbar-root')) {
+                    // no newer header (classic layout): nothing to wait for
+                    if (elapsed >= 3000) {
+                        reveal();
+                    }
+                    return;
+                }
+
+                const kefin = !!(window.KefinTweaksConfig || document.querySelector('script[src*="kefintweaks" i]'));
+                const onHome = /^#\/(home(\?.*)?)?$/i.test(window.location.hash || '#/');
+                const kefinOk = !kefin || kefinDone || elapsed >= 5000 || (!onHome && elapsed >= 3500);
+                if (this.headerSynced && kefinOk && now - last >= 500) {
+                    reveal();
+                }
+            }, 100);
+        },
+
         // Fetch the tab configuration once and share it between both layouts.
         // When this browser already knows the settings it answers from them
         // straight away, so the header is right at first paint, and checks
@@ -223,6 +309,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.hiddenDrawerTabs = Array.isArray(hiddenDrawer) ? hiddenDrawer.map((k) => String(k).toLowerCase()) : [];
             const showLink = order.ShowSettingsLink !== undefined ? order.ShowSettingsLink : order.showSettingsLink;
             this.showSettingsLink = showLink !== false;
+            const fade = order.FadeInHeader !== undefined ? order.FadeInHeader : order.fadeInHeader;
+            this.fadeInHeader = fade !== false;
             const overrides = order.TabOverrides || order.tabOverrides;
             this.tabOverrides = {};
             (Array.isArray(overrides) ? overrides : []).forEach((o) => {
@@ -1209,6 +1297,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.loadConfigs().then((configs) => {
                 if (!configs.length) {
                     console.debug('CustomTabs: No tabs configured, nothing to add');
+                    this.headerSynced = true;
                     return;
                 }
 
@@ -1216,6 +1305,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 this.ensureIconStyles();
                 this.syncModern();
                 this.startModernObserver();
+                this.headerSynced = true;
             });
         },
 
@@ -2041,5 +2131,6 @@ if (typeof window.customTabsPlugin == 'undefined') {
         }
     });
 
+    window.customTabsPlugin.startHeaderFade();
     console.log('CustomTabs: Plugin setup complete');
 }
