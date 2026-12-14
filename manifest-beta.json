@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-custom-tabs/main/src/logo.png",
     "versions": [
       {
+        "version": "1.0.2.198",
+        "changelog": "- Jellyfin's own and other plugins' header icons (for example Cast, SyncPlay or a theme picker) can be shown as items in the user menu instead of the header, from the Header icon order list.\n- Fixed header icons moved to the user menu hiding every other icon next to them on desktop.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-custom-tabs/releases/download/beta-1.0.2.198/custom-tabs_1.0.2.198.zip",
+        "checksum": "060c3c28b95b122199658b08a39e21bc",
+        "timestamp": "2026-12-14T15:10:14Z"
+      },
+      {
         "version": "1.0.2.196",
         "changelog": "- Jellyfin's own and other plugins' header icons (for example Cast, SyncPlay or a theme picker) can be shown as items in the user menu instead of the header, from the Header icon order list.",
         "targetAbi": "12.0.0.0",
