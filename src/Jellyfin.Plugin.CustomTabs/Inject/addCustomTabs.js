@@ -71,83 +71,175 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.waitForUI();
         },
 
-        // Fetch the tab configuration once and share it between both layouts
+        // The header-shaping part of the settings (tab titles, icons, order,
+        // hiding) is kept in this browser's local storage, per user, and used
+        // for the first paint on the next load. It never goes into the page
+        // the server sends, which anyone can fetch before signing in. The
+        // tabs' content is left out and always comes from the server.
+        bootKey: 'customTabs.boot.v1',
+
+        bootUserId: function() {
+            try {
+                return typeof ApiClient.getCurrentUserId === 'function' ? ApiClient.getCurrentUserId() : null;
+            } catch (e) {
+                return null;
+            }
+        },
+
+        readBoot: function() {
+            try {
+                // On a custom tab's own address its content is needed at once
+                const tab = /[?&]tab=(\d+)/.exec(window.location.hash || '');
+                if (tab && parseInt(tab[1], 10) > 1) {
+                    return null;
+                }
+
+                const saved = JSON.parse(window.localStorage.getItem(this.bootKey) || 'null');
+                const user = this.bootUserId();
+                if (saved && user && saved.u === user && Array.isArray(saved.c) && saved.o !== undefined) {
+                    return saved;
+                }
+            } catch (e) {
+                // unreadable: load from the server as before
+            }
+            return null;
+        },
+
+        stripContent: function(configs) {
+            return (configs || []).map((config) => {
+                const copy = Object.assign({}, config);
+                delete copy.ContentHtml;
+                delete copy.contentHtml;
+                return copy;
+            });
+        },
+
+        writeBoot: function(configs, order) {
+            try {
+                const user = this.bootUserId();
+                if (user) {
+                    window.localStorage.setItem(this.bootKey, JSON.stringify({ u: user, c: this.stripContent(configs), o: order }));
+                }
+            } catch (e) {
+                // storage full or blocked: only the faster first paint is lost
+            }
+        },
+
+        getJson: function(path) {
+            return ApiClient.fetch({
+                url: ApiClient.getUrl(path),
+                type: 'GET',
+                dataType: 'json',
+                headers: {
+                    accept: 'application/json'
+                }
+            });
+        },
+
+        // Fetch the tab configuration once and share it between both layouts.
+        // When this browser already knows the settings it answers from them
+        // straight away, so the header is right at first paint, and checks
+        // them against the server in the background.
         loadConfigs: function() {
             if (this.configPromise) {
                 return this.configPromise;
             }
 
-            this.configPromise = ApiClient.fetch({
-                url: ApiClient.getUrl('CustomTabs/Config'),
-                type: 'GET',
-                dataType: 'json',
-                headers: {
-                    accept: 'application/json'
+            const boot = this.readBoot();
+            // The order is optional (older servers lack it): a failure means defaults
+            const fresh = Promise.all([
+                this.getJson('CustomTabs/Config'),
+                this.getJson('CustomTabs/Order').catch(() => undefined)
+            ]).then(([configs, order]) => {
+                configs = configs || [];
+                if (!boot) {
+                    this.configs = configs;
+                    this.applyTabOrder(order);
+                    if (order !== undefined) {
+                        this.writeBoot(configs, order);
+                    }
+                    return this.configs;
                 }
-            }).then((configs) => {
-                this.configs = configs || [];
-                return this.loadTabOrder();
-            }).then(() => {
+
+                // No answer for the order: keep what is shown, nothing to compare
+                const same = order === undefined
+                    || (JSON.stringify(this.stripContent(configs)) === JSON.stringify(boot.c)
+                        && JSON.stringify(order) === JSON.stringify(boot.o));
+                if (same) {
+                    // fill in the tabs' content
+                    this.configs.forEach((config, i) => {
+                        if (configs[i]) {
+                            config.ContentHtml = configs[i].ContentHtml;
+                        }
+                    });
+                    window.sessionStorage.removeItem('customTabs.reloaded');
+                } else {
+                    // Changed on the settings page: save the new settings and
+                    // start over once, so the header shows them
+                    this.writeBoot(configs, order);
+                    try {
+                        if (window.sessionStorage.getItem('customTabs.reloaded') !== '1') {
+                            window.sessionStorage.setItem('customTabs.reloaded', '1');
+                            window.location.reload();
+                        }
+                    } catch (e) {
+                        // blocked storage: the new settings apply on the next load
+                    }
+                }
                 return this.configs;
-            }).catch((error) => {
+            });
+
+            if (boot) {
+                this.configs = boot.c.map((config) => Object.assign({ ContentHtml: '' }, config));
+                this.applyTabOrder(boot.o);
+                fresh.catch((error) => {
+                    console.error('CustomTabs: Error fetching tab configs:', error);
+                });
+                this.configPromise = Promise.resolve(this.configs);
+                return this.configPromise;
+            }
+
+            this.configPromise = fresh.catch((error) => {
                 console.error('CustomTabs: Error fetching tab configs:', error);
                 this.configPromise = null;
                 return [];
             });
-
             return this.configPromise;
         },
 
         // The header order set on the settings page; missing on older servers
-        loadTabOrder: function() {
-            return ApiClient.fetch({
-                url: ApiClient.getUrl('CustomTabs/Order'),
-                type: 'GET',
-                dataType: 'json',
-                headers: {
-                    accept: 'application/json'
+        applyTabOrder: function(order) {
+            // { Tabs, HeaderIcons }; casing depends on the server's JSON settings
+            // A plain array is the tab order on its own
+            order = Array.isArray(order) ? { Tabs: order } : (order || {});
+            const tabs = order.Tabs || order.tabs;
+            const icons = order.HeaderIcons || order.headerIcons;
+            this.tabOrder = Array.isArray(tabs) ? tabs : [];
+            this.headerIconOrder = Array.isArray(icons) ? icons : [];
+            const hiddenTabs = order.HiddenTabs || order.hiddenTabs;
+            const hiddenIcons = order.HiddenHeaderIcons || order.hiddenHeaderIcons;
+            this.hiddenTabs = Array.isArray(hiddenTabs) ? hiddenTabs.map((k) => String(k).toLowerCase()) : [];
+            this.hiddenHeaderIcons = Array.isArray(hiddenIcons) ? hiddenIcons.map((k) => String(k).toLowerCase()) : [];
+            const menuIcons = order.UserMenuHeaderIcons || order.userMenuHeaderIcons;
+            this.userMenuHeaderIcons = Array.isArray(menuIcons) ? menuIcons.map((k) => String(k).toLowerCase()) : [];
+            const hiddenDrawer = order.HiddenDrawerTabs || order.hiddenDrawerTabs;
+            this.hiddenDrawerTabs = Array.isArray(hiddenDrawer) ? hiddenDrawer.map((k) => String(k).toLowerCase()) : [];
+            const showLink = order.ShowSettingsLink !== undefined ? order.ShowSettingsLink : order.showSettingsLink;
+            this.showSettingsLink = showLink !== false;
+            const overrides = order.TabOverrides || order.tabOverrides;
+            this.tabOverrides = {};
+            (Array.isArray(overrides) ? overrides : []).forEach((o) => {
+                const key = String((o && (o.Key || o.key)) || '').toLowerCase();
+                if (key) {
+                    this.tabOverrides[key] = {
+                        Title: o.Title || o.title || '',
+                        Icon: o.Icon || o.icon || '',
+                        ImageUrl: o.ImageUrl || o.imageUrl || '',
+                        HideTitle: !!(o.HideTitle || o.hideTitle),
+                        HideIcon: !!(o.HideIcon || o.hideIcon),
+                        TintImage: !!(o.TintImage || o.tintImage)
+                    };
                 }
-            }).then((order) => {
-                // { Tabs, HeaderIcons }; casing depends on the server's JSON settings
-                // A plain array is the tab order on its own
-                order = Array.isArray(order) ? { Tabs: order } : (order || {});
-                const tabs = order.Tabs || order.tabs;
-                const icons = order.HeaderIcons || order.headerIcons;
-                this.tabOrder = Array.isArray(tabs) ? tabs : [];
-                this.headerIconOrder = Array.isArray(icons) ? icons : [];
-                const hiddenTabs = order.HiddenTabs || order.hiddenTabs;
-                const hiddenIcons = order.HiddenHeaderIcons || order.hiddenHeaderIcons;
-                this.hiddenTabs = Array.isArray(hiddenTabs) ? hiddenTabs.map((k) => String(k).toLowerCase()) : [];
-                this.hiddenHeaderIcons = Array.isArray(hiddenIcons) ? hiddenIcons.map((k) => String(k).toLowerCase()) : [];
-                const menuIcons = order.UserMenuHeaderIcons || order.userMenuHeaderIcons;
-                this.userMenuHeaderIcons = Array.isArray(menuIcons) ? menuIcons.map((k) => String(k).toLowerCase()) : [];
-                const hiddenDrawer = order.HiddenDrawerTabs || order.hiddenDrawerTabs;
-                this.hiddenDrawerTabs = Array.isArray(hiddenDrawer) ? hiddenDrawer.map((k) => String(k).toLowerCase()) : [];
-                const showLink = order.ShowSettingsLink !== undefined ? order.ShowSettingsLink : order.showSettingsLink;
-                this.showSettingsLink = showLink !== false;
-                const overrides = order.TabOverrides || order.tabOverrides;
-                this.tabOverrides = {};
-                (Array.isArray(overrides) ? overrides : []).forEach((o) => {
-                    const key = String((o && (o.Key || o.key)) || '').toLowerCase();
-                    if (key) {
-                        this.tabOverrides[key] = {
-                            Title: o.Title || o.title || '',
-                            Icon: o.Icon || o.icon || '',
-                            ImageUrl: o.ImageUrl || o.imageUrl || '',
-                            HideTitle: !!(o.HideTitle || o.hideTitle),
-                            HideIcon: !!(o.HideIcon || o.hideIcon),
-                            TintImage: !!(o.TintImage || o.tintImage)
-                        };
-                    }
-                });
-            }).catch(() => {
-                this.showSettingsLink = true;
-                this.tabOrder = [];
-                this.headerIconOrder = [];
-                this.hiddenTabs = [];
-                this.hiddenDrawerTabs = [];
-                this.hiddenHeaderIcons = [];
-                this.userMenuHeaderIcons = [];
             });
         },
 
