@@ -36,7 +36,7 @@
             </div>
             <div class="customTabOrderSection">
                 <h2 class="sectionTitle">Header icon order</h2>
-                <div class="fieldDescription">Number the icon buttons on the right of the header, Jellyfin's own (and other plugins') together with tabs set to Header icons (right). Jellyfin's icons are listed once you have opened the Jellyfin home page in this browser with this version of the plugin installed. The user menu (profile picture) is pinned to the right end, like the menu button on the left, and can't be moved. Use the switch at the start of a row to show or hide that icon.</div>
+                <div class="fieldDescription">Number the icon buttons on the right of the header, Jellyfin's own (and other plugins') together with tabs set to Header icons (right). Jellyfin's icons are listed once you have opened the Jellyfin home page in this browser with this version of the plugin installed. The user menu (profile picture) is pinned to the right end, like the menu button on the left, and can't be moved. Use the switch at the start of a row to show or hide that icon. Tick <b>In user menu</b> to show one of Jellyfin's (or another plugin's) icons as an item in the user menu instead; it opens the same popup.</div>
                 <ol id="headerIconOrderList" class="customTabOrderList" data-list="icons"></ol>
                 <div class="fieldDescription" data-id="headerIconsHint" style="display:none;">No Jellyfin icons found yet. Open the Jellyfin home page in this browser, then come back to this page.</div>
             </div>
@@ -82,6 +82,7 @@
         #customTabsConfigurationPage .customTabOrderRow + .customTabOrderRow { border-top: 1px solid rgba(255,255,255,.08); }
         #customTabsConfigurationPage .customTabOrderNumber { width: 3.5em; padding: .35em .4em; text-align: center; background: rgba(255,255,255,.08); color: inherit; border: 1px solid rgba(255,255,255,.2); border-radius: .3em; font: inherit; }
         #customTabsConfigurationPage .customTabOrderName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #customTabsConfigurationPage .customTabUserMenuToggle { font-size: .85em; white-space: nowrap; display: inline-flex; align-items: center; gap: .3em; }
         #customTabsConfigurationPage .customTabOrderKind { font-size: .8em; padding: .1em .6em; border-radius: 1em; background: rgba(255,255,255,.1); white-space: nowrap; }
         #customTabsConfigurationPage .customTabOrderRow.isCustom .customTabOrderKind { background: rgba(0,164,220,.3); }
         #customTabsConfigurationPage .customTabOrderRow.isDisabled .customTabOrderName { opacity: .5; }
@@ -255,6 +256,7 @@
                         HeaderIconOrder: CustomTabsConfig.orderLists.icons.order.slice(),
                         HiddenTabs: CustomTabsConfig.orderLists.tabs.hidden.slice(),
                         HiddenHeaderIcons: CustomTabsConfig.orderLists.icons.hidden.slice(),
+                        UserMenuHeaderIcons: CustomTabsConfig.orderLists.icons.userMenu.slice(),
                         HiddenDrawerTabs: CustomTabsConfig.orderLists.tabs.drawerHidden.slice(),
                         TabOverrides: Object.keys(CustomTabsConfig.tabOverrides).map(function (key) {
                             const o = CustomTabsConfig.tabOverrides[key];
@@ -307,6 +309,7 @@
                             CustomTabsConfig.orderLists.icons.order = (config.HeaderIconOrder || []).slice();
                             CustomTabsConfig.orderLists.tabs.hidden = (config.HiddenTabs || []).map(function (k) { return String(k).toLowerCase(); });
                             CustomTabsConfig.orderLists.icons.hidden = (config.HiddenHeaderIcons || []).map(function (k) { return String(k).toLowerCase(); });
+                            CustomTabsConfig.orderLists.icons.userMenu = (config.UserMenuHeaderIcons || []).map(function (k) { return String(k).toLowerCase(); });
                             CustomTabsConfig.orderLists.tabs.drawerHidden = (config.HiddenDrawerTabs || []).map(function (k) { return String(k).toLowerCase(); });
                             CustomTabsConfig.tabOverrides = {};
                             (config.TabOverrides || []).forEach(function (o) {
@@ -631,6 +634,16 @@
                             if (onOverride(event)) {
                                 return;
                             }
+                            if (event.target.classList.contains('customTabUserMenuInput')) {
+                                const row = event.target.closest('[data-key]');
+                                const key = row.getAttribute('data-key');
+                                const list = CustomTabsConfig.orderLists.icons.userMenu;
+                                const at = list.indexOf(key);
+                                if (event.target.checked && at === -1) list.push(key);
+                                if (!event.target.checked && at !== -1) list.splice(at, 1);
+                                CustomTabsConfig.renderOrder('icons');
+                                return;
+                            }
                             if (event.target.classList.contains('customTabSwitchInput')) {
                                 const row = event.target.closest('[data-key]');
                                 CustomTabsConfig.setShown(name, row.getAttribute('data-key'), event.target.checked);
@@ -686,7 +699,7 @@
                 // label in the header, and "custom:<id>" for custom tabs.
                 orderLists: {
                     tabs: { element: '#tabOrderList', order: [], hidden: [], drawerHidden: [], expanded: [], entries: function () { return CustomTabsConfig.tabOrderEntries(); } },
-                    icons: { element: '#headerIconOrderList', order: [], hidden: [], entries: function () { return CustomTabsConfig.headerIconEntries(); } }
+                    icons: { element: '#headerIconOrderList', order: [], hidden: [], userMenu: [], entries: function () { return CustomTabsConfig.headerIconEntries(); } }
                 },
                 stockNames: ['Home', 'Favorites'],
                 newId: function () {
@@ -847,6 +860,23 @@
 
                         row.append(CustomTabsConfig.visibilitySwitch(entry.name, shown), number, name, kind, up, down);
 
+                        // Jellyfin's (and other plugins') icons can move to the user menu
+                        if (listName === 'icons' && !entry.custom) {
+                            const menuLabel = document.createElement('label');
+                            menuLabel.className = 'customTabCheckboxLabel customTabUserMenuToggle';
+                            menuLabel.title = 'Show this icon as an item in the user menu (profile picture) instead of the header';
+                            const menuBox = document.createElement('input');
+                            menuBox.type = 'checkbox';
+                            menuBox.className = 'customTabCheckbox customTabUserMenuInput';
+                            menuBox.checked = state.userMenu.indexOf(key) !== -1;
+                            menuBox.disabled = !shown;
+                            menuBox.setAttribute('aria-label', 'Move ' + entry.name + ' to the user menu');
+                            const menuText = document.createElement('span');
+                            menuText.textContent = 'In user menu';
+                            menuLabel.append(menuBox, menuText);
+                            row.insertBefore(menuLabel, up);
+                        }
+
                         // Tab order rows open a panel with that tab's settings
                         const expanded = listName === 'tabs' && state.expanded.indexOf(key) !== -1;
                         if (listName === 'tabs') {
@@ -893,6 +923,7 @@
                     if (o && o.HideIcon) notes.push('no icon');
                     else if (o && (o.Icon || o.ImageUrl)) notes.push(o.ImageUrl && o.TintImage ? 'new icon, theme colour' : 'new icon');
                     if (!shown) notes.push(entry.custom ? 'disabled' : 'hidden in header');
+                    else if (listName === 'icons' && !entry.custom && CustomTabsConfig.orderLists.icons.userMenu.indexOf(entry.key) !== -1) notes.push('in user menu');
                     if (entry.custom && CustomTabsConfig.orderLists.tabs.hidden.indexOf(entry.key) !== -1) notes.push('not in header');
                     if (CustomTabsConfig.orderLists.tabs.drawerHidden.indexOf(entry.key) !== -1) notes.push('not in side menu');
                     return text + (notes.length ? ' (' + notes.join(', ') + ')' : '');

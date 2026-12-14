@@ -15,6 +15,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
         hiddenDrawerTabs: [],
         tabOverrides: {},
         hiddenHeaderIcons: [],
+        userMenuHeaderIcons: [],
         modernObserver: null,
         modernPending: false,
         modernMutating: false,
@@ -118,6 +119,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 const hiddenIcons = order.HiddenHeaderIcons || order.hiddenHeaderIcons;
                 this.hiddenTabs = Array.isArray(hiddenTabs) ? hiddenTabs.map((k) => String(k).toLowerCase()) : [];
                 this.hiddenHeaderIcons = Array.isArray(hiddenIcons) ? hiddenIcons.map((k) => String(k).toLowerCase()) : [];
+                const menuIcons = order.UserMenuHeaderIcons || order.userMenuHeaderIcons;
+                this.userMenuHeaderIcons = Array.isArray(menuIcons) ? menuIcons.map((k) => String(k).toLowerCase()) : [];
                 const hiddenDrawer = order.HiddenDrawerTabs || order.hiddenDrawerTabs;
                 this.hiddenDrawerTabs = Array.isArray(hiddenDrawer) ? hiddenDrawer.map((k) => String(k).toLowerCase()) : [];
                 const showLink = order.ShowSettingsLink !== undefined ? order.ShowSettingsLink : order.showSettingsLink;
@@ -144,6 +147,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 this.hiddenTabs = [];
                 this.hiddenDrawerTabs = [];
                 this.hiddenHeaderIcons = [];
+                this.userMenuHeaderIcons = [];
             });
         },
 
@@ -185,6 +189,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 return;
             }
 
+            this.ensureUserMenuIcons();
+
             if (this.showSettingsLink === false || !this.isAuthenticated()) {
                 document.querySelectorAll('.customTabsSettingsLink').forEach((el) => el.remove());
                 return;
@@ -192,6 +198,87 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
             this.ensureUserMenuSettingsLink();
             this.ensurePreferencesSettingsLink();
+        },
+
+        // Header icons moved to the user menu (UserMenuHeaderIcons): one
+        // menu item each, at the top of the menu, that closes the menu and
+        // clicks the original button, which stays in the header out of sight
+        ensureUserMenuIcons: function() {
+            const menu = document.getElementById('app-user-menu');
+            const buttons = this.isAuthenticated()
+                ? Array.from(document.querySelectorAll('.customTabsInUserMenu'))
+                : [];
+            if (!menu) {
+                return;
+            }
+
+            const existing = Array.from(menu.querySelectorAll('.customTabsUserMenuIcon'));
+            const wanted = buttons.map((button) => ({ button, label: this.nativeButtonLabel(button) || '' }))
+                .filter((entry) => entry.label);
+            const current = existing.map((el) => el.getAttribute('data-label'));
+            if (current.length === wanted.length && current.every((label, i) => label === wanted[i].label)) {
+                return;
+            }
+            existing.forEach((el) => el.remove());
+            if (!wanted.length) {
+                return;
+            }
+
+            const template = menu.querySelector('.MuiMenuItem-root');
+            if (!template) {
+                return;
+            }
+
+            let after = null;
+            wanted.forEach((entry) => {
+                const item = template.cloneNode(true);
+                item.classList.add('customTabsUserMenuIcon');
+                item.classList.remove('Mui-focusVisible', 'Mui-selected', 'customTabsSettingsLink');
+                item.removeAttribute('id');
+                item.removeAttribute('href');
+                item.setAttribute('role', 'menuitem');
+                item.setAttribute('tabindex', '-1');
+                item.setAttribute('data-label', entry.label);
+
+                const iconBox = item.querySelector('.MuiListItemIcon-root');
+                if (iconBox) {
+                    const source = entry.button.querySelector('svg, .material-icons, [class*="material-icons"], img');
+                    if (source) {
+                        const icon = source.cloneNode(true);
+                        icon.removeAttribute('id');
+                        iconBox.replaceChildren(icon);
+                    } else {
+                        iconBox.replaceChildren();
+                    }
+                }
+
+                const text = item.querySelector('.MuiListItemText-root .MuiTypography-root') || item.querySelector('.MuiListItemText-root');
+                if (text) {
+                    const named = entry.button.matches('[aria-label], [title]') ? entry.button
+                        : entry.button.querySelector('[aria-label], [title]');
+                    const shown = (named && (named.getAttribute('aria-label') || named.getAttribute('title'))) || entry.label;
+                    text.textContent = shown.charAt(0).toUpperCase() + shown.slice(1);
+                }
+
+                item.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    // Find it again: plugins may have re-rendered the button
+                    const target = Array.from(document.querySelectorAll('.customTabsInUserMenu'))
+                        .find((b) => (this.nativeButtonLabel(b) || '') === entry.label) || entry.button;
+                    const backdrop = menu.querySelector('.MuiBackdrop-root');
+                    if (backdrop) {
+                        backdrop.click();
+                    }
+                    // After the menu has closed, so the popup isn't closed with it
+                    const clickable = target.matches('button, a, [role="button"]') ? target
+                        : target.querySelector('button, a, [role="button"]') || target;
+                    setTimeout(() => clickable.click(), 50);
+                });
+
+                const list = template.parentElement;
+                list.insertBefore(item, after ? after.nextSibling : list.firstChild);
+                after = item;
+            });
         },
 
         // The newer header's user menu, which stays in the page (hidden)
@@ -589,6 +676,14 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + '.customTabHeaderButton .customTabLabel{font-size:.875rem;white-space:nowrap;}'
                 + '.customTabHeaderButton[aria-current="page"]{background-color:rgba(255,255,255,.12);}'
                 + '.customTabsHidden,.customTabsEmptyWrapper{display:none !important;}'
+                // Header icons moved to the user menu stay clickable by script and
+                // sit at the header's right edge, so their popups open there.
+                // Repeated class beats themes that size every header button.
+                + '.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu,'
+                + '.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu :is(button,a,[role="button"]){position:absolute !important;right:0 !important;top:0 !important;'
+                + 'width:1px !important;height:1px !important;min-width:0 !important;min-height:0 !important;margin:0 !important;padding:0 !important;'
+                + 'opacity:0 !important;pointer-events:none !important;overflow:hidden !important;}'
+                + '.customTabsUserMenuIcon .material-icons,.customTabsUserMenuIcon svg{font-size:1.5rem;width:1.5rem;height:1.5rem;}'
                 + '.customTabsIconOnly{margin-left:0 !important;margin-right:0 !important;}'
                 + '.customTabsOverrideIcon.material-icons{font-size:20px;}'
                 // Default icons are masks filled with the text colour
@@ -798,6 +893,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // Jellyfin's (and other plugins') icons switched off on the
             // settings page; matched on any of their names
             const hiddenIcons = this.hiddenHeaderIcons || [];
+            const menuIcons = this.userMenuHeaderIcons || [];
             const hiddenInHeader = this.hiddenTabs || [];
             items.forEach((item) => {
                 if (this.ourHeaderButtonIn(item)) {
@@ -806,9 +902,15 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     item.classList.toggle('customTabsHidden', keys.some((key) => hiddenInHeader.indexOf(key) !== -1));
                     return;
                 }
+                const keys = this.headerIconKeys(item);
                 const hide = hiddenIcons.length > 0
-                    && this.headerIconKeys(item).some((key) => hiddenIcons.indexOf(key) !== -1);
+                    && keys.some((key) => hiddenIcons.indexOf(key) !== -1);
                 item.classList.toggle('customTabsHidden', hide);
+                // Moved to the user menu: kept in the page (its popup opens
+                // from it) but out of sight
+                const inMenu = !hide && menuIcons.length > 0
+                    && keys.some((key) => menuIcons.indexOf(key) !== -1);
+                item.classList.toggle('customTabsInUserMenu', inMenu);
             });
 
             // Icons inside the tab bar never belong there: Jellyfin Enhanced
