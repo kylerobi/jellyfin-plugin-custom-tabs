@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-custom-tabs/main/src/logo.png",
     "versions": [
       {
+        "version": "1.0.2.196",
+        "changelog": "- Jellyfin's own and other plugins' header icons (for example Cast, SyncPlay or a theme picker) can be shown as items in the user menu instead of the header, from the Header icon order list.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-custom-tabs/releases/download/beta-1.0.2.196/custom-tabs_1.0.2.196.zip",
+        "checksum": "dfa3354c648a97955edf017a0006351e",
+        "timestamp": "2026-12-14T14:29:20Z"
+      },
+      {
         "version": "1.0.1.185",
         "changelog": "- Fixes tabs being saved twice (and shown twice in the header) after the settings page was opened again. Existing duplicates are removed automatically.",
         "targetAbi": "12.0.0.0",
