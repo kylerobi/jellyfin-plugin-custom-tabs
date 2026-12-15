@@ -321,7 +321,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const width = items.length ? items[0].getBoundingClientRect().width : 0;
             const gap = 8;
             // Room between the middle of the screen and the profile picture
-            const room = group.getBoundingClientRect().right - window.innerWidth / 2;
+            // (a button has space around its icon and the row ends at the avatar, so a little more than the middle is allowed)
+            const room = group.getBoundingClientRect().right - window.innerWidth / 2 + 20;
             const fit = width ? Math.floor((room + gap) / (width + gap)) : items.length;
             if (items.length > fit && fit >= 2) {
                 const hidden = items.slice(0, items.length - (fit - 1));
