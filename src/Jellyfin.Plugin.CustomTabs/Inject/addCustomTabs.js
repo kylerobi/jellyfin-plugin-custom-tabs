@@ -251,7 +251,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // Jellyfin's stock logo is swapped for the site's own by the custom
             // CSS, which arrives a little later: the logo's picture (not its
             // name) waits for that stylesheet so the stock one never shows
-            style.textContent += 'html.customTabsLogoWait .MuiAppBar-root .MuiToolbar-root a[href="#/"] img{opacity:0 !important}';
+            // (the whole logo link waits, so the name never shows before the
+            // picture and then slides sideways when the picture arrives)
+            style.textContent += 'a[href="#/"]{transition:opacity .25s ease}'
+                + 'html.customTabsLogoWait .MuiAppBar-root .MuiToolbar-root a[href="#/"]{opacity:0 !important}';
             document.head.appendChild(style);
             document.documentElement.classList.add('customTabsHold', 'customTabsLogoWait');
 
@@ -272,6 +275,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 const link = stack && stack.querySelector('a[href="#/"]');
                 return link ? { stack, link } : null;
             };
+            // true once something has pushed the logo to where it sat last time
+            // (KefinTweaks' menu button arriving, for one)
+            let naturalOk = false;
             const settle = () => {
                 const parts = logoParts();
                 if (!parts || !cachedLeft) {
@@ -279,6 +285,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 }
                 parts.stack.style.marginLeft = '';
                 const need = cachedLeft - parts.link.getBoundingClientRect().left;
+                naturalOk = need <= 2;
                 if (need > 2 && need < 240) {
                     parts.stack.style.marginLeft = need + 'px';
                 }
@@ -302,7 +309,43 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
             observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'href', 'title'] });
 
-            const brandingLoaded = () => Array.prototype.some.call(document.styleSheets, (sheet) => /branding\/css/i.test(sheet.href || ''));
+            // Has the site's own logo replaced the stock picture yet? Asked of the
+            // picture itself, so it works however the custom CSS arrives.
+            const swapKey = 'customTabs.logoSwap.v1';
+            let swapKnown = '';
+            try {
+                swapKnown = window.localStorage.getItem(swapKey) || '';
+            } catch (e) {
+                swapKnown = '';
+            }
+            const logoReady = (elapsed) => {
+                const parts = logoParts();
+                const img = parts && parts.link.querySelector('img');
+                if (!img) {
+                    return false;
+                }
+                const content = window.getComputedStyle(img).content || '';
+                if (content.indexOf('url(') === 0) {
+                    try {
+                        window.localStorage.setItem(swapKey, 'swap');
+                    } catch (e) {
+                        // learned again next time
+                    }
+                    return true;
+                }
+                if (swapKnown === 'none') {
+                    return true;
+                }
+                if (elapsed >= 2500) {
+                    try {
+                        window.localStorage.setItem(swapKey, 'none');
+                    } catch (e) {
+                        // learned again next time
+                    }
+                    return true;
+                }
+                return false;
+            };
             const reveal = () => {
                 window.clearInterval(timer);
                 observer.disconnect();
@@ -322,10 +365,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
             timer = window.setInterval(() => {
                 const now = performance.now();
                 const elapsed = now - t0;
-                if (elapsed >= 2500 || brandingLoaded()) {
+                if (elapsed >= 4000 || logoReady(elapsed)) {
                     document.documentElement.classList.remove('customTabsLogoWait');
                 }
-                if (elapsed >= 6000) {
+                if (elapsed >= 4500) {
                     reveal();
                     return;
                 }
@@ -340,8 +383,11 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
                 const kefin = !!(window.KefinTweaksConfig || document.querySelector('script[src*="kefintweaks" i]'));
                 const onHome = /^#\/(home(\?.*)?)?$/i.test(window.location.hash || '#/');
-                const kefinOk = !kefin || kefinDone || elapsed >= 5000 || (!onHome && elapsed >= 3500);
-                if (this.headerSynced && kefinOk && now - last >= 500) {
+                // with the logo's last position known, the late menu button shows
+                // itself by pushing the logo there; otherwise wait for KefinTweaks
+                const kefinOk = !kefin || kefinDone || (cachedLeft ? naturalOk && elapsed >= 800 : false)
+                    || elapsed >= 3500 || (!onHome && elapsed >= 3000);
+                if (this.headerSynced && kefinOk && now - last >= 400) {
                     reveal();
                 }
             }, 100);
