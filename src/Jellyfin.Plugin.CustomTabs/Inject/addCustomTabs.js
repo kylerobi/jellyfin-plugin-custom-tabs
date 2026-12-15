@@ -1106,6 +1106,12 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + '.customTabMaskIcon{display:inline-block;width:1.4em;height:1.4em;background-color:currentColor;vertical-align:middle;'
                 + '-webkit-mask:var(--ct-mask) center/contain no-repeat;mask:var(--ct-mask) center/contain no-repeat;}'
                 + '.MuiButton-startIcon>.customTabMaskIcon,.MuiListItemIcon-root>.customTabMaskIcon,.customTabHeaderButton>.customTabMaskIcon{width:22px;height:22px;}'
+                // (all widths) an empty first item with an auto margin takes the free space, so the
+                // icons sit against the avatar (a wrapper with display:contents ignores
+                // margins, which is why the first real item can't do this)
+                + '.customTabsIconGroup::before{content:"";flex:0 0 0;margin-left:auto;}'
+                // the "More" dropdown holds tabs from the left, so it stays on their side
+                + '.customTabsIconGroup>[aria-controls="user-view-overflow-menu"]{order:-1;}'
                 // On narrow screens the header icons scroll sideways instead of
                 // running off the edge. The group is right-aligned with an auto
                 // margin rather than justify-content, so that when it overflows
@@ -1116,12 +1122,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + 'overscroll-behavior-x:contain;padding-top:4px;padding-bottom:4px;}'
                 + '.customTabsIconGroup::-webkit-scrollbar{display:none;}'
                 + '.customTabsIconGroup>*{flex-shrink:0;}'
-                // an empty first item with an auto margin takes the free space, so the
-                // icons sit against the avatar (a wrapper with display:contents ignores
-                // margins, which is why the first real item can't do this)
-                + '.customTabsIconGroup::before{content:"";flex:0 0 0;margin-left:auto;}'
-                // the "More" dropdown holds tabs from the left, so it stays on their side
-                + '.customTabsIconGroup>.MuiButton-root{order:-1;}'
+
                 + '.customTabsPinnedRight{flex-shrink:0;}'
                 + '}';
             document.head.appendChild(style);
