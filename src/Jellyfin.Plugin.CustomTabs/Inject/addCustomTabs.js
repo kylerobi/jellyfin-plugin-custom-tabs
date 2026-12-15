@@ -143,6 +143,48 @@ if (typeof window.customTabsPlugin == 'undefined') {
         // header never shows the wrong name first.
         serverNameKey: 'customTabs.serverName.v1',
 
+        // When the site's own CSS draws a logo beside the menu button (narrow
+        // windows, where Jellyfin folds the tabs and its own logo into the menu),
+        // clicking that logo goes home, like the logo link at wider widths. The
+        // logo is a pseudo-element, so there is one click handler on the page that
+        // only acts on a click in its area. Nothing runs until a click.
+        startLogoHome: function() {
+            if (this.logoHomeStarted || !document.head) {
+                return;
+            }
+            this.logoHomeStarted = true;
+
+            const style = document.createElement('style');
+            style.id = 'customTabsLogoHome';
+            style.textContent = '@media (max-width:899.95px){.MuiAppBar-root>.MuiToolbar-root::before{pointer-events:auto !important;cursor:pointer !important;}}'
+                // iPhone and iPad only send a tap as a click to things that look clickable
+                + '@media (max-width:899.95px) and (hover:none){.MuiAppBar-root>.MuiToolbar-root{cursor:pointer;}}';
+            document.head.appendChild(style);
+
+            document.addEventListener('click', (e) => {
+                const toolbar = e.target;
+                if (!toolbar || toolbar.nodeType !== 1 || !toolbar.matches('.MuiAppBar-root > .MuiToolbar-root') || window.innerWidth >= 900) {
+                    return;
+                }
+                const pseudo = window.getComputedStyle(toolbar, '::before');
+                if (!pseudo.content || pseudo.content === 'none' || pseudo.content === 'normal') {
+                    return;
+                }
+                // the logo sits after the menu button(s)
+                let left = toolbar.getBoundingClientRect().left;
+                Array.prototype.forEach.call(toolbar.children, (child) => {
+                    if (child.matches('button.MuiIconButton-root')) {
+                        left = Math.max(left, child.getBoundingClientRect().right);
+                    }
+                });
+                left += parseFloat(pseudo.marginLeft) || 0;
+                const width = parseFloat(pseudo.width) || 0;
+                if (e.clientX >= left && e.clientX <= left + width) {
+                    window.location.hash = '#/home';
+                }
+            }, true);
+        },
+
         startServerName: function() {
             if (this.serverNameStarted) {
                 return;
@@ -2524,6 +2566,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
     });
 
     window.customTabsPlugin.startServerName();
+    window.customTabsPlugin.startLogoHome();
     window.customTabsPlugin.startHeaderFade();
     console.log('CustomTabs: Plugin setup complete');
 }
