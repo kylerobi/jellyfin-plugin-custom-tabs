@@ -228,6 +228,11 @@ if (typeof window.customTabsPlugin == 'undefined') {
             window.setTimeout(() => {
                 const link = document.querySelector('.MuiAppBar-root .MuiToolbar-root > .MuiStack-root a[href="#/"]');
                 if (link && !document.documentElement.classList.contains('customTabsHold')) {
+                    // the held-back space is no longer needed: measure the real place
+                    link.closest('.MuiStack-root').style.marginLeft = '';
+                    if (this.stopLate) {
+                        this.stopLate();
+                    }
                     try {
                         window.localStorage.setItem('customTabs.logoLeft.v1.' + bucketNow, String(Math.round(link.getBoundingClientRect().left)));
                     } catch (e) {
@@ -248,6 +253,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             style.textContent = '@keyframes customTabsFade{from{opacity:0}to{opacity:1}}'
                 + 'html.customTabsReveal ' + rest.split(',').join(',html.customTabsReveal ')
                 + '{animation:customTabsFade .7s ease-out both !important}'
+                + '.customTabsLate{animation:customTabsFade .5s ease-out both}'
                 + 'html.customTabsHold ' + rest.split(',').join(',html.customTabsHold ')
                 + '{opacity:0 !important;pointer-events:none !important}';
             // Jellyfin's stock logo is swapped for the site's own by the custom
@@ -351,14 +357,24 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const reveal = () => {
                 window.clearInterval(timer);
                 observer.disconnect();
-                const parts = logoParts();
-                if (parts) {
-                    parts.stack.style.marginLeft = '';
-                    try {
-                        window.localStorage.setItem(leftKey, String(Math.round(parts.link.getBoundingClientRect().left)));
-                    } catch (e) {
-                        // only the steadier first paint is lost
+                // Anything that arrives in the header after this (KefinTweaks' menu
+                // button) fades in by itself, and the logo's space stays held
+                // until it has arrived
+                const lateObserver = new MutationObserver((records) => {
+                    settle();
+                    for (const record of records) {
+                        record.addedNodes.forEach((node) => {
+                            if (node.nodeType === 1 && node.classList && !node.classList.contains('customTabsLate')) {
+                                node.classList.add('customTabsLate');
+                            }
+                        });
                     }
+                });
+                const header = document.querySelector('.MuiAppBar-root .MuiToolbar-root');
+                if (header) {
+                    lateObserver.observe(header, { childList: true, subtree: true });
+                    this.stopLate = () => { lateObserver.disconnect(); this.stopLate = null; };
+                    window.setTimeout(() => { if (this.stopLate) { this.stopLate(); } }, 8000);
                 }
                 document.removeEventListener('kefinTweaksHomePainted', onKefin);
                 const root = document.documentElement;
@@ -390,7 +406,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 const onHome = /^#\/(home(\?.*)?)?$/i.test(window.location.hash || '#/');
                 // with the logo's last position known, the late menu button shows
                 // itself by pushing the logo there; otherwise wait for KefinTweaks
-                const kefinOk = !kefin || kefinDone || (cachedLeft ? naturalOk && elapsed >= 800 : false)
+                const kefinOk = !kefin || kefinDone || (cachedLeft ? elapsed >= 800 : false)
                     || elapsed >= 3500 || (!onHome && elapsed >= 3000);
                 if (this.headerSynced && kefinOk && now - last >= 400) {
                     reveal();
