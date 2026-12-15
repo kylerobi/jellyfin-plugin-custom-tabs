@@ -309,6 +309,14 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const observer = new MutationObserver((records) => {
                 for (const record of records) {
                     const target = record.target && record.target.nodeType === 1 ? record.target : record.target.parentElement;
+                    if (record.type === 'attributes' && target) {
+                        // A class written back with the same classes (KefinTweaks' buttons
+                        // do this over and over) is not a change of the header
+                        const tokens = (value) => (value || '').split(/\s+/).filter(Boolean).sort().join(' ');
+                        if (tokens(record.oldValue) === tokens(target.getAttribute(record.attributeName))) {
+                            continue;
+                        }
+                    }
                     if (target && target.closest && target.closest('.MuiAppBar-root')) {
                         last = performance.now();
                         settle();
@@ -316,7 +324,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     }
                 }
             });
-            observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'href', 'title'] });
+            observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'href', 'title'] });
 
             // Has the site's own logo replaced the stock picture yet? Asked of the
             // picture itself, so it works however the custom CSS arrives.
