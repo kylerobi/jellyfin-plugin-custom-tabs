@@ -185,6 +185,261 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }, true);
         },
 
+        // Phones: the header icons sit a little further apart, but only up to the
+        // middle of the screen. Icons that would pass it move into a "More" menu
+        // on the right. Each icon stays in the header, out of sight, and its menu
+        // row clicks it (as the user-menu icons do), so other plugins' buttons keep
+        // working. It runs on load, on resize and when the icon row changes; there
+        // is no timer loop.
+        startPhoneMore: function() {
+            if (this.phoneMoreStarted || !document.head) {
+                return;
+            }
+            this.phoneMoreStarted = true;
+
+            const style = document.createElement('style');
+            style.id = 'customTabsPhoneMore';
+            style.textContent = '@media (max-width:480px){'
+                + 'html.customTabsPhone.customTabsPhone .MuiAppBar-root .MuiToolbar-root>.customTabsPhoneGroup,'
+                + 'html.customTabsPhone.customTabsPhone .MuiAppBar-root .MuiToolbar-root>.customTabsPhoneGroup :is(div,span){gap:8px !important;}'
+                + '.customTabsPhoneHidden.customTabsPhoneHidden.customTabsPhoneHidden{position:absolute !important;right:0 !important;top:0 !important;'
+                + 'width:1px !important;height:1px !important;min-width:0 !important;min-height:0 !important;margin:0 !important;padding:0 !important;'
+                + 'opacity:0 !important;pointer-events:none !important;overflow:hidden !important;}'
+                + '}'
+                + '.customTabsPhoneMore[hidden]{display:none !important;}'
+                + '#customTabsPhoneMoreMenu{position:fixed;z-index:1500;right:8px;min-width:12rem;max-width:calc(100vw - 16px);padding:.35rem;'
+                + 'border-radius:1rem;border:1px solid rgba(255,255,255,.1);color:#fff;'
+                + 'background:color-mix(in srgb,var(--theme-background-colour,#101010) 94%,transparent);'
+                + 'backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 12px 32px -8px rgba(0,0,0,.7);}'
+                + '#customTabsPhoneMoreMenu button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:.8rem;width:100%;'
+                + 'padding:.7rem .9rem;border-radius:.75rem;font-size:15px;cursor:pointer;-webkit-tap-highlight-color:transparent;}'
+                + '#customTabsPhoneMoreMenu button:active,#customTabsPhoneMoreMenu button:focus-visible{background:rgba(255,255,255,.12);}'
+                + '#customTabsPhoneMoreMenu svg,#customTabsPhoneMoreMenu .material-icons{width:1.4rem;height:1.4rem;font-size:1.4rem;flex:0 0 auto;}';
+            document.head.appendChild(style);
+
+            const run = () => {
+                window.clearTimeout(this.phoneMoreTimer);
+                this.phoneMoreTimer = window.setTimeout(() => this.layoutPhoneMore(), 200);
+            };
+            window.addEventListener('resize', run);
+            window.addEventListener('orientationchange', run);
+            // One listener for the page, so a copy of the button made by another script still works
+            document.addEventListener('click', (e) => {
+                const button = e.target && e.target.closest && e.target.closest('.customTabsPhoneMore');
+                if (button) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.togglePhoneMore(button);
+                }
+            }, true);
+            // The toolbar appears after the page starts; once it does, watch only it
+            const watch = () => {
+                const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
+                if (!toolbar || this.phoneMoreWatched === toolbar) {
+                    return !!toolbar;
+                }
+                this.phoneMoreWatched = toolbar;
+                if (this.phoneMoreObserver) {
+                    this.phoneMoreObserver.disconnect();
+                }
+                this.phoneMoreObserver = new MutationObserver(run);
+                this.phoneMoreObserver.observe(toolbar, { childList: true, subtree: true });
+                run();
+                return true;
+            };
+            if (!watch()) {
+                const finder = new MutationObserver(() => {
+                    if (watch()) {
+                        finder.disconnect();
+                    }
+                });
+                finder.observe(document.body || document.documentElement, { childList: true, subtree: true });
+            }
+        },
+
+        resetPhoneMore: function() {
+            document.documentElement.classList.remove('customTabsPhone');
+            document.querySelectorAll('.customTabsPhoneHidden').forEach((el) => el.classList.remove('customTabsPhoneHidden'));
+            document.querySelectorAll('.customTabsPhoneGroup').forEach((el) => el.classList.remove('customTabsPhoneGroup'));
+            const more = document.querySelector('.customTabsPhoneMore');
+            if (more) {
+                more.hidden = true;
+            }
+            this.closePhoneMore();
+        },
+
+        // The group of header icons beside the profile picture, and the icons in it
+        phoneIconItems: function(group) {
+            const selector = 'button, a[href], [role="button"]';
+            return Array.from(group.querySelectorAll(selector)).filter((el) => {
+                if (el.classList.contains('customTabsPhoneMore') || el.closest('#customTabsPhoneMoreMenu')) {
+                    return false;
+                }
+                const outer = el.parentElement && el.parentElement.closest(selector);
+                return !(outer && group.contains(outer)) && el.offsetWidth > 4;
+            });
+        },
+
+        layoutPhoneMore: function() {
+            const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
+            const phone = toolbar && window.innerWidth <= 480 && !toolbar.querySelector(':scope > .MuiStack-root');
+            const group = phone && Array.from(toolbar.children).find((c) => c.tagName === 'DIV'
+                && !c.querySelector('.MuiAvatar-root') && c.querySelector('button, a[href]'));
+            if (!group) {
+                this.resetPhoneMore();
+                return;
+            }
+            // Our own changes below must not trigger another layout
+            if (this.phoneMoreObserver) {
+                this.phoneMoreObserver.disconnect();
+            }
+            const root = document.documentElement;
+            root.classList.add('customTabsPhone');
+            group.classList.add('customTabsPhoneGroup');
+            group.querySelectorAll('.customTabsPhoneHidden').forEach((el) => el.classList.remove('customTabsPhoneHidden'));
+
+            // Another script can copy header buttons, copies of this one included: keep one
+            const existing = Array.from(toolbar.querySelectorAll('.customTabsPhoneMore'));
+            existing.slice(1).forEach((extra) => extra.remove());
+            let more = existing[0] && group.contains(existing[0]) ? existing[0] : null;
+            if (existing[0] && !more) {
+                existing[0].remove();
+            }
+            if (!more) {
+                more = document.createElement('button');
+                more.type = 'button';
+                more.className = 'MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeMedium customTabsPhoneMore';
+                more.setAttribute('aria-label', 'More');
+                more.setAttribute('aria-haspopup', 'true');
+                more.innerHTML = '<svg class="MuiSvgIcon-root MuiSvgIcon-fontSizeMedium" focusable="false" aria-hidden="true" viewBox="0 0 24 24">'
+                    + '<path fill="currentColor" d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"></path></svg>';
+                group.insertBefore(more, group.firstChild);
+            }
+            more.hidden = true;
+
+            const items = this.phoneIconItems(group);
+            const width = items.length ? items[0].getBoundingClientRect().width : 0;
+            const gap = 8;
+            // Room between the middle of the screen and the profile picture
+            const room = group.getBoundingClientRect().right - window.innerWidth / 2;
+            const fit = width ? Math.floor((room + gap) / (width + gap)) : items.length;
+            if (items.length > fit && fit >= 2) {
+                const hidden = items.slice(0, items.length - (fit - 1));
+                hidden.forEach((el) => el.classList.add('customTabsPhoneHidden'));
+                more.hidden = false;
+                this.phoneMoreHidden = hidden;
+                // right before the first icon that stays
+                let anchor = items[hidden.length];
+                while (anchor && anchor.parentElement !== group) {
+                    anchor = anchor.parentElement;
+                }
+                if (anchor && more.nextElementSibling !== anchor) {
+                    group.insertBefore(more, anchor);
+                }
+            } else {
+                this.phoneMoreHidden = [];
+            }
+            if (this.phoneMoreHidden.length === 0) {
+                this.closePhoneMore();
+            }
+
+            if (this.phoneMoreObserver && this.phoneMoreWatched) {
+                this.phoneMoreObserver.observe(this.phoneMoreWatched, { childList: true, subtree: true });
+            }
+        },
+
+        closePhoneMore: function() {
+            const menu = document.getElementById('customTabsPhoneMoreMenu');
+            if (menu) {
+                menu.remove();
+            }
+            const more = document.querySelector('.customTabsPhoneMore');
+            if (more) {
+                more.setAttribute('aria-expanded', 'false');
+            }
+            if (this.phoneMoreDismiss) {
+                document.removeEventListener('click', this.phoneMoreDismiss, true);
+                document.removeEventListener('keydown', this.phoneMoreDismiss, true);
+                window.removeEventListener('hashchange', this.phoneMoreDismiss);
+                this.phoneMoreDismiss = null;
+            }
+        },
+
+        togglePhoneMore: function(more) {
+            if (document.getElementById('customTabsPhoneMoreMenu')) {
+                this.closePhoneMore();
+                return;
+            }
+            const entries = (this.phoneMoreHidden || []).map((button) => ({ button, label: this.nativeButtonLabel(button) || '' }));
+            if (!entries.length) {
+                return;
+            }
+            const menu = document.createElement('div');
+            menu.id = 'customTabsPhoneMoreMenu';
+            menu.setAttribute('role', 'menu');
+            const rect = more.getBoundingClientRect();
+            menu.style.top = (rect.bottom + 6) + 'px';
+
+            entries.forEach((entry) => {
+                const row = document.createElement('button');
+                row.type = 'button';
+                row.setAttribute('role', 'menuitem');
+                const source = entry.button.querySelector('svg, .material-icons, [class*="material-icons"], img');
+                if (source) {
+                    const icon = source.cloneNode(true);
+                    icon.removeAttribute('id');
+                    row.appendChild(icon);
+                }
+                const named = entry.button.matches('[aria-label], [title]') ? entry.button
+                    : entry.button.querySelector('[aria-label], [title]');
+                const shown = (named && (named.getAttribute('aria-label') || named.getAttribute('title'))) || entry.label || 'Open';
+                const text = document.createElement('span');
+                text.textContent = shown.charAt(0).toUpperCase() + shown.slice(1);
+                row.appendChild(text);
+                row.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.closePhoneMore();
+                    // Find it again: plugins may have re-rendered the button
+                    const group = more.parentElement;
+                    const target = (group && this.phoneIconItems2(group).find((b) => (this.nativeButtonLabel(b) || '') === entry.label)) || entry.button;
+                    const clickable = target.matches('button, a, [role="button"]') ? target
+                        : target.querySelector('button, a, [role="button"]') || target;
+                    window.setTimeout(() => {
+                        // Popups open beside the clicked button: put it where the More button is
+                        this.placeOverAvatar(clickable, more);
+                        clickable.click();
+                        window.setTimeout(() => this.releasePlacement(clickable), 400);
+                    }, 50);
+                });
+                menu.appendChild(row);
+            });
+            document.body.appendChild(menu);
+            more.setAttribute('aria-expanded', 'true');
+
+            this.phoneMoreDismiss = (e) => {
+                if (e.type === 'keydown' && e.key !== 'Escape') {
+                    return;
+                }
+                if (e.type === 'click' && (menu.contains(e.target) || (e.target.closest && e.target.closest('.customTabsPhoneMore')))) {
+                    return;
+                }
+                this.closePhoneMore();
+            };
+            document.addEventListener('click', this.phoneMoreDismiss, true);
+            document.addEventListener('keydown', this.phoneMoreDismiss, true);
+            window.addEventListener('hashchange', this.phoneMoreDismiss);
+        },
+
+        // All the group's icon controls, hidden ones included
+        phoneIconItems2: function(group) {
+            const selector = 'button, a[href], [role="button"]';
+            return Array.from(group.querySelectorAll(selector)).filter((el) => {
+                const outer = el.parentElement && el.parentElement.closest(selector);
+                return !el.classList.contains('customTabsPhoneMore') && !(outer && group.contains(outer));
+            });
+        },
+
         startServerName: function() {
             if (this.serverNameStarted) {
                 return;
@@ -626,8 +881,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
         // A button moved to the user menu stays in the header out of sight. Its
         // popup opens next to it, so it is put over the profile picture for the
         // click, where a popup belongs.
-        placeOverAvatar: function(button) {
-            const avatar = document.querySelector('header button[aria-controls="app-user-menu"], header .MuiIconButton-root:has(.MuiAvatar-root)');
+        placeOverAvatar: function(button, anchor) {
+            const avatar = anchor || document.querySelector('header button[aria-controls="app-user-menu"], header .MuiIconButton-root:has(.MuiAvatar-root)');
             if (!avatar || !button) {
                 return;
             }
@@ -2567,6 +2822,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
     window.customTabsPlugin.startServerName();
     window.customTabsPlugin.startLogoHome();
+    window.customTabsPlugin.startPhoneMore();
     window.customTabsPlugin.startHeaderFade();
     console.log('CustomTabs: Plugin setup complete');
 }
