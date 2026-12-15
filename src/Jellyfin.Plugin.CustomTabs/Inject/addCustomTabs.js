@@ -70,80 +70,462 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.waitForUI();
         },
 
-        // Fetch the tab configuration once and share it between both layouts
+        // The header-shaping part of the settings (tab titles, icons, order,
+        // hiding) is kept in this browser's local storage, per user, and used
+        // for the first paint on the next load. It never goes into the page
+        // the server sends, which anyone can fetch before signing in. The
+        // tabs' content is left out and always comes from the server.
+        bootKey: 'customTabs.boot.v1',
+
+        bootUserId: function() {
+            try {
+                return typeof ApiClient.getCurrentUserId === 'function' ? ApiClient.getCurrentUserId() : null;
+            } catch (e) {
+                return null;
+            }
+        },
+
+        readBoot: function() {
+            try {
+                // On a custom tab's own address its content is needed at once
+                const tab = /[?&]tab=(\d+)/.exec(window.location.hash || '');
+                if (tab && parseInt(tab[1], 10) > 1) {
+                    return null;
+                }
+
+                const saved = JSON.parse(window.localStorage.getItem(this.bootKey) || 'null');
+                const user = this.bootUserId();
+                if (saved && user && saved.u === user && Array.isArray(saved.c) && saved.o !== undefined) {
+                    return saved;
+                }
+            } catch (e) {
+                // unreadable: load from the server as before
+            }
+            return null;
+        },
+
+        stripContent: function(configs) {
+            return (configs || []).map((config) => {
+                const copy = Object.assign({}, config);
+                delete copy.ContentHtml;
+                delete copy.contentHtml;
+                return copy;
+            });
+        },
+
+        writeBoot: function(configs, order) {
+            try {
+                const user = this.bootUserId();
+                if (user) {
+                    window.localStorage.setItem(this.bootKey, JSON.stringify({ u: user, c: this.stripContent(configs), o: order }));
+                }
+            } catch (e) {
+                // storage full or blocked: only the faster first paint is lost
+            }
+        },
+
+        getJson: function(path) {
+            return ApiClient.fetch({
+                url: ApiClient.getUrl(path),
+                type: 'GET',
+                dataType: 'json',
+                headers: {
+                    accept: 'application/json'
+                }
+            });
+        },
+
+        // Jellyfin's header shows the server's name next to the logo, and
+        // "Jellyfin" until the server's name has been loaded. The name is
+        // remembered in this browser (or taken from the page title the server
+        // sent) and put in place the moment the header is drawn, so the
+        // header never shows the wrong name first.
+        serverNameKey: 'customTabs.serverName.v1',
+
+        startServerName: function() {
+            if (this.serverNameStarted) {
+                return;
+            }
+            this.serverNameStarted = true;
+
+            let known = '';
+            try {
+                known = window.localStorage.getItem(this.serverNameKey) || '';
+            } catch (e) {
+                known = '';
+            }
+            if (!known && document.title && document.title !== 'Jellyfin') {
+                known = document.title;
+            }
+            this.knownServerName = known;
+
+            const place = () => {
+                const link = document.querySelector('.MuiAppBar-root .MuiToolbar-root a[href="#/"]');
+                const wanted = this.knownServerName;
+                if (!link || !wanted) {
+                    return;
+                }
+                const node = Array.from(link.childNodes).find((n) => n.nodeType === 3 && n.nodeValue.trim() !== '');
+                if (node && node.nodeValue !== wanted) {
+                    node.nodeValue = wanted;
+                }
+            };
+
+            const observer = new MutationObserver(place);
+            observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+            window.setTimeout(() => observer.disconnect(), 30000);
+            place();
+
+            // The real name, once Jellyfin knows it: remember it and fix the
+            // header if it still shows something else
+            const load = () => {
+                if (typeof ApiClient === 'undefined' || typeof ApiClient.getPublicSystemInfo !== 'function') {
+                    window.setTimeout(load, 300);
+                    return;
+                }
+                ApiClient.getPublicSystemInfo().then((info) => {
+                    const name = info && (info.ServerName || info.serverName);
+                    if (name) {
+                        this.knownServerName = name;
+                        this.serverNameLoaded = true;
+                        try {
+                            window.localStorage.setItem(this.serverNameKey, name);
+                        } catch (e) {
+                            // only the faster first paint is lost
+                        }
+                        place();
+                    }
+                }).catch(() => {});
+            };
+            load();
+        },
+
+        // Until the header is complete (Jellyfin's tabs and icons, this
+        // plugin's tabs, what other plugins add) its tabs and icons stay
+        // transparent and then fade in together. The logo is always visible.
+        // Only on a page load of a signed-in browser that already knows the
+        // settings, never on the sign-in page, and always shown after six
+        // seconds at the latest.
+        startHeaderFade: function() {
+            if (this.fadeStarted) {
+                return;
+            }
+            this.fadeStarted = true;
+
+            let enabled = false;
+            try {
+                const saved = JSON.parse(window.localStorage.getItem(this.bootKey) || 'null');
+                const order = saved && saved.o;
+                const flag = order && (order.FadeInHeader !== undefined ? order.FadeInHeader : order.fadeInHeader);
+                enabled = !!saved && flag !== false
+                    && !!window.localStorage.getItem('jellyfin_credentials')
+                    && !/login|startup|wizard|selectserver|forgotpassword|dashboard|configurationpage/i.test(window.location.hash || '');
+            } catch (e) {
+                enabled = false;
+            }
+            // Where the logo sits once the page has settled, for the next load
+            const bucketNow = window.innerWidth >= 1100 ? 'wide' : (window.innerWidth >= 700 ? 'mid' : 'narrow');
+            window.setTimeout(() => {
+                const link = document.querySelector('.MuiAppBar-root .MuiToolbar-root > .MuiStack-root a[href="#/"]');
+                if (link && !document.documentElement.classList.contains('customTabsHold')) {
+                    // the held-back space is no longer needed: measure the real place
+                    link.closest('.MuiStack-root').style.marginLeft = '';
+                    if (this.stopLate) {
+                        this.stopLate();
+                    }
+                    try {
+                        window.localStorage.setItem('customTabs.logoLeft.v1.' + bucketNow, String(Math.round(link.getBoundingClientRect().left)));
+                    } catch (e) {
+                        // only the steadier first paint is lost
+                    }
+                }
+            }, 8000);
+
+            if (!enabled || !document.head) {
+                return;
+            }
+
+            const rest = '.MuiAppBar-root .MuiToolbar-root > .MuiStack-root > :not(a[href="#/"]),'
+                + '.MuiAppBar-root .MuiToolbar-root > :not(.MuiStack-root)';
+            const style = document.createElement('style');
+            style.id = 'customTabsHeaderFade';
+            // The fade is an animation, which other styles' transitions can't cut short
+            style.textContent = '@keyframes customTabsFade{from{opacity:0}to{opacity:1}}'
+                + 'html.customTabsReveal ' + rest.split(',').join(',html.customTabsReveal ')
+                + '{animation:customTabsFade .7s ease-out both !important}'
+                + '.customTabsLate{animation:customTabsFade .5s ease-out both}'
+                + 'html.customTabsHold ' + rest.split(',').join(',html.customTabsHold ')
+                + '{opacity:0 !important;pointer-events:none !important}';
+            // Jellyfin's stock logo is swapped for the site's own by the custom
+            // CSS, which arrives a little later: the logo's picture (not its
+            // name) waits for that stylesheet so the stock one never shows
+            // (the whole logo link waits, so the name never shows before the
+            // picture and then slides sideways when the picture arrives)
+            style.textContent += 'a[href="#/"]{transition:opacity .25s ease}'
+                + 'html.customTabsLogoWait .MuiAppBar-root .MuiToolbar-root a[href="#/"]{opacity:0 !important}';
+            document.head.appendChild(style);
+            document.documentElement.classList.add('customTabsHold', 'customTabsLogoWait');
+
+            // Something added late at the start of the header (KefinTweaks' menu
+            // button, for one) would push the logo and name sideways. Where
+            // the logo ended up last time is remembered per window size, and
+            // the space is kept free from the start while the header waits.
+            const bucket = window.innerWidth >= 1100 ? 'wide' : (window.innerWidth >= 700 ? 'mid' : 'narrow');
+            const leftKey = 'customTabs.logoLeft.v1.' + bucket;
+            let cachedLeft = 0;
+            try {
+                cachedLeft = parseFloat(window.localStorage.getItem(leftKey)) || 0;
+            } catch (e) {
+                cachedLeft = 0;
+            }
+            const logoParts = () => {
+                const stack = document.querySelector('.MuiAppBar-root .MuiToolbar-root > .MuiStack-root');
+                const link = stack && stack.querySelector('a[href="#/"]');
+                return link ? { stack, link } : null;
+            };
+            // true once something has pushed the logo to where it sat last time
+            // (KefinTweaks' menu button arriving, for one)
+            let naturalOk = false;
+            const settle = () => {
+                const parts = logoParts();
+                if (!parts || !cachedLeft) {
+                    return;
+                }
+                parts.stack.style.marginLeft = '';
+                const need = cachedLeft - parts.link.getBoundingClientRect().left;
+                naturalOk = need <= 2;
+                if (need > 2 && need < 240) {
+                    parts.stack.style.marginLeft = need + 'px';
+                }
+            };
+
+            const t0 = performance.now();
+            let last = t0;
+            let kefinDone = false;
+            let timer = 0;
+            const onKefin = () => { kefinDone = true; };
+            document.addEventListener('kefinTweaksHomePainted', onKefin);
+            const observer = new MutationObserver((records) => {
+                for (const record of records) {
+                    const target = record.target && record.target.nodeType === 1 ? record.target : record.target.parentElement;
+                    if (record.type === 'attributes' && target) {
+                        // A class written back with the same classes (KefinTweaks' buttons
+                        // do this over and over) is not a change of the header
+                        const tokens = (value) => (value || '').split(/\s+/).filter(Boolean).sort().join(' ');
+                        if (tokens(record.oldValue) === tokens(target.getAttribute(record.attributeName))) {
+                            continue;
+                        }
+                    }
+                    if (target && target.closest && target.closest('.MuiAppBar-root')) {
+                        last = performance.now();
+                        settle();
+                        return;
+                    }
+                }
+            });
+            observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'href', 'title'] });
+
+            // Has the site's own logo replaced the stock picture yet? Asked of the
+            // picture itself, so it works however the custom CSS arrives.
+            const swapKey = 'customTabs.logoSwap.v1';
+            let swapKnown = '';
+            try {
+                swapKnown = window.localStorage.getItem(swapKey) || '';
+            } catch (e) {
+                swapKnown = '';
+            }
+            const logoReady = (elapsed) => {
+                const parts = logoParts();
+                const img = parts && parts.link.querySelector('img');
+                if (!img) {
+                    return false;
+                }
+                const content = window.getComputedStyle(img).content || '';
+                if (content.indexOf('url(') === 0) {
+                    try {
+                        window.localStorage.setItem(swapKey, 'swap');
+                    } catch (e) {
+                        // learned again next time
+                    }
+                    return true;
+                }
+                if (swapKnown === 'none') {
+                    return true;
+                }
+                if (elapsed >= 2500) {
+                    try {
+                        window.localStorage.setItem(swapKey, 'none');
+                    } catch (e) {
+                        // learned again next time
+                    }
+                    return true;
+                }
+                return false;
+            };
+            const reveal = () => {
+                window.clearInterval(timer);
+                observer.disconnect();
+                // Anything that arrives in the header after this (KefinTweaks' menu
+                // button) fades in by itself, and the logo's space stays held
+                // until it has arrived
+                const lateObserver = new MutationObserver((records) => {
+                    settle();
+                    for (const record of records) {
+                        record.addedNodes.forEach((node) => {
+                            if (node.nodeType === 1 && node.classList && !node.classList.contains('customTabsLate')) {
+                                node.classList.add('customTabsLate');
+                            }
+                        });
+                    }
+                });
+                const header = document.querySelector('.MuiAppBar-root .MuiToolbar-root');
+                if (header) {
+                    lateObserver.observe(header, { childList: true, subtree: true });
+                    this.stopLate = () => { lateObserver.disconnect(); this.stopLate = null; };
+                    window.setTimeout(() => { if (this.stopLate) { this.stopLate(); } }, 8000);
+                }
+                document.removeEventListener('kefinTweaksHomePainted', onKefin);
+                const root = document.documentElement;
+                root.classList.add('customTabsReveal');
+                root.classList.remove('customTabsHold', 'customTabsLogoWait');
+                window.setTimeout(() => root.classList.remove('customTabsReveal'), 900);
+            };
+
+            timer = window.setInterval(() => {
+                const now = performance.now();
+                const elapsed = now - t0;
+                if (elapsed >= 4000 || logoReady(elapsed)) {
+                    document.documentElement.classList.remove('customTabsLogoWait');
+                }
+                if (elapsed >= 4500) {
+                    reveal();
+                    return;
+                }
+
+                if (!document.querySelector('.MuiAppBar-root .MuiToolbar-root')) {
+                    // no newer header (classic layout): nothing to wait for
+                    if (elapsed >= 3000) {
+                        reveal();
+                    }
+                    return;
+                }
+
+                const kefin = !!(window.KefinTweaksConfig || document.querySelector('script[src*="kefintweaks" i]'));
+                const onHome = /^#\/(home(\?.*)?)?$/i.test(window.location.hash || '#/');
+                // with the logo's last position known, the late menu button shows
+                // itself by pushing the logo there; otherwise wait for KefinTweaks
+                const kefinOk = !kefin || kefinDone || (cachedLeft ? elapsed >= 800 : false)
+                    || elapsed >= 3500 || (!onHome && elapsed >= 3000);
+                if (this.headerSynced && kefinOk && now - last >= 400) {
+                    reveal();
+                }
+            }, 100);
+        },
+
+        // Fetch the tab configuration once and share it between both layouts.
+        // When this browser already knows the settings it answers from them
+        // straight away, so the header is right at first paint, and checks
+        // them against the server in the background.
         loadConfigs: function() {
             if (this.configPromise) {
                 return this.configPromise;
             }
 
-            this.configPromise = ApiClient.fetch({
-                url: ApiClient.getUrl('CustomTabs/Config'),
-                type: 'GET',
-                dataType: 'json',
-                headers: {
-                    accept: 'application/json'
+            const boot = this.readBoot();
+            // The order is optional (older servers lack it): a failure means defaults
+            const fresh = Promise.all([
+                this.getJson('CustomTabs/Config'),
+                this.getJson('CustomTabs/Order').catch(() => undefined)
+            ]).then(([configs, order]) => {
+                configs = configs || [];
+                if (!boot) {
+                    this.configs = configs;
+                    this.applyTabOrder(order);
+                    if (order !== undefined) {
+                        this.writeBoot(configs, order);
+                    }
+                    return this.configs;
                 }
-            }).then((configs) => {
-                this.configs = configs || [];
-                return this.loadTabOrder();
-            }).then(() => {
+
+                // No answer for the order: keep what is shown, nothing to compare
+                const same = order === undefined
+                    || (JSON.stringify(this.stripContent(configs)) === JSON.stringify(boot.c)
+                        && JSON.stringify(order) === JSON.stringify(boot.o));
+                if (same) {
+                    // fill in the tabs' content
+                    this.configs.forEach((config, i) => {
+                        if (configs[i]) {
+                            config.ContentHtml = configs[i].ContentHtml;
+                        }
+                    });
+                    window.sessionStorage.removeItem('customTabs.reloaded');
+                } else {
+                    // Changed on the settings page: save the new settings and
+                    // start over once, so the header shows them
+                    this.writeBoot(configs, order);
+                    try {
+                        if (window.sessionStorage.getItem('customTabs.reloaded') !== '1') {
+                            window.sessionStorage.setItem('customTabs.reloaded', '1');
+                            window.location.reload();
+                        }
+                    } catch (e) {
+                        // blocked storage: the new settings apply on the next load
+                    }
+                }
                 return this.configs;
-            }).catch((error) => {
+            });
+
+            if (boot) {
+                this.configs = boot.c.map((config) => Object.assign({ ContentHtml: '' }, config));
+                this.applyTabOrder(boot.o);
+                fresh.catch((error) => {
+                    console.error('CustomTabs: Error fetching tab configs:', error);
+                });
+                this.configPromise = Promise.resolve(this.configs);
+                return this.configPromise;
+            }
+
+            this.configPromise = fresh.catch((error) => {
                 console.error('CustomTabs: Error fetching tab configs:', error);
                 this.configPromise = null;
                 return [];
             });
-
             return this.configPromise;
         },
 
         // The header order set on the settings page; missing on older servers
-        loadTabOrder: function() {
-            return ApiClient.fetch({
-                url: ApiClient.getUrl('CustomTabs/Order'),
-                type: 'GET',
-                dataType: 'json',
-                headers: {
-                    accept: 'application/json'
+        applyTabOrder: function(order) {
+            // { Tabs, HeaderIcons }; casing depends on the server's JSON settings
+            // A plain array is the tab order on its own
+            order = Array.isArray(order) ? { Tabs: order } : (order || {});
+            const tabs = order.Tabs || order.tabs;
+            const icons = order.HeaderIcons || order.headerIcons;
+            this.tabOrder = Array.isArray(tabs) ? tabs : [];
+            this.headerIconOrder = Array.isArray(icons) ? icons : [];
+            const hiddenTabs = order.HiddenTabs || order.hiddenTabs;
+            const hiddenIcons = order.HiddenHeaderIcons || order.hiddenHeaderIcons;
+            this.hiddenTabs = Array.isArray(hiddenTabs) ? hiddenTabs.map((k) => String(k).toLowerCase()) : [];
+            this.hiddenHeaderIcons = Array.isArray(hiddenIcons) ? hiddenIcons.map((k) => String(k).toLowerCase()) : [];
+            const hiddenDrawer = order.HiddenDrawerTabs || order.hiddenDrawerTabs;
+            this.hiddenDrawerTabs = Array.isArray(hiddenDrawer) ? hiddenDrawer.map((k) => String(k).toLowerCase()) : [];
+            const showLink = order.ShowSettingsLink !== undefined ? order.ShowSettingsLink : order.showSettingsLink;
+            this.showSettingsLink = showLink !== false;
+            const fade = order.FadeInHeader !== undefined ? order.FadeInHeader : order.fadeInHeader;
+            this.fadeInHeader = fade !== false;
+            const overrides = order.TabOverrides || order.tabOverrides;
+            this.tabOverrides = {};
+            (Array.isArray(overrides) ? overrides : []).forEach((o) => {
+                const key = String((o && (o.Key || o.key)) || '').toLowerCase();
+                if (key) {
+                    this.tabOverrides[key] = {
+                        Title: o.Title || o.title || '',
+                        Icon: o.Icon || o.icon || '',
+                        ImageUrl: o.ImageUrl || o.imageUrl || '',
+                        HideTitle: !!(o.HideTitle || o.hideTitle),
+                        HideIcon: !!(o.HideIcon || o.hideIcon),
+                        TintImage: !!(o.TintImage || o.tintImage)
+                    };
                 }
-            }).then((order) => {
-                // { Tabs, HeaderIcons }; casing depends on the server's JSON settings
-                // A plain array is the tab order on its own
-                order = Array.isArray(order) ? { Tabs: order } : (order || {});
-                const tabs = order.Tabs || order.tabs;
-                const icons = order.HeaderIcons || order.headerIcons;
-                this.tabOrder = Array.isArray(tabs) ? tabs : [];
-                this.headerIconOrder = Array.isArray(icons) ? icons : [];
-                const hiddenTabs = order.HiddenTabs || order.hiddenTabs;
-                const hiddenIcons = order.HiddenHeaderIcons || order.hiddenHeaderIcons;
-                this.hiddenTabs = Array.isArray(hiddenTabs) ? hiddenTabs.map((k) => String(k).toLowerCase()) : [];
-                this.hiddenHeaderIcons = Array.isArray(hiddenIcons) ? hiddenIcons.map((k) => String(k).toLowerCase()) : [];
-                const hiddenDrawer = order.HiddenDrawerTabs || order.hiddenDrawerTabs;
-                this.hiddenDrawerTabs = Array.isArray(hiddenDrawer) ? hiddenDrawer.map((k) => String(k).toLowerCase()) : [];
-                const showLink = order.ShowSettingsLink !== undefined ? order.ShowSettingsLink : order.showSettingsLink;
-                this.showSettingsLink = showLink !== false;
-                const overrides = order.TabOverrides || order.tabOverrides;
-                this.tabOverrides = {};
-                (Array.isArray(overrides) ? overrides : []).forEach((o) => {
-                    const key = String((o && (o.Key || o.key)) || '').toLowerCase();
-                    if (key) {
-                        this.tabOverrides[key] = {
-                            Title: o.Title || o.title || '',
-                            Icon: o.Icon || o.icon || '',
-                            ImageUrl: o.ImageUrl || o.imageUrl || '',
-                            HideTitle: !!(o.HideTitle || o.hideTitle),
-                            HideIcon: !!(o.HideIcon || o.hideIcon),
-                            TintImage: !!(o.TintImage || o.tintImage)
-                        };
-                    }
-                });
-            }).catch(() => {
-                this.showSettingsLink = true;
-                this.tabOrder = [];
-                this.headerIconOrder = [];
-                this.hiddenTabs = [];
-                this.hiddenDrawerTabs = [];
-                this.hiddenHeaderIcons = [];
             });
         },
 
@@ -1116,6 +1498,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.loadConfigs().then((configs) => {
                 if (!configs.length) {
                     console.debug('CustomTabs: No tabs configured, nothing to add');
+                    this.headerSynced = true;
                     return;
                 }
 
@@ -1123,6 +1506,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 this.ensureIconStyles();
                 this.syncModern();
                 this.startModernObserver();
+                this.headerSynced = true;
             });
         },
 
@@ -1948,5 +2332,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
         }
     });
 
+    window.customTabsPlugin.startServerName();
+    window.customTabsPlugin.startHeaderFade();
     console.log('CustomTabs: Plugin setup complete');
 }

@@ -30,7 +30,8 @@ namespace Jellyfin.Plugin.CustomTabs.Controller
                 HiddenHeaderIcons = config.HiddenHeaderIcons,
                 HiddenDrawerTabs = config.HiddenDrawerTabs,
                 TabOverrides = config.TabOverrides,
-                ShowSettingsLink = config.ShowSettingsLink
+                ShowSettingsLink = config.ShowSettingsLink,
+                FadeInHeader = config.FadeInHeader
             });
         }
 
