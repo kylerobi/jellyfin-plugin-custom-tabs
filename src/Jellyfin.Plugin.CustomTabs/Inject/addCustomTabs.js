@@ -223,6 +223,19 @@ if (typeof window.customTabsPlugin == 'undefined') {
             } catch (e) {
                 enabled = false;
             }
+            // Where the logo sits once the page has settled, for the next load
+            const bucketNow = window.innerWidth >= 1100 ? 'wide' : (window.innerWidth >= 700 ? 'mid' : 'narrow');
+            window.setTimeout(() => {
+                const link = document.querySelector('.MuiAppBar-root .MuiToolbar-root > .MuiStack-root a[href="#/"]');
+                if (link && !document.documentElement.classList.contains('customTabsHold')) {
+                    try {
+                        window.localStorage.setItem('customTabs.logoLeft.v1.' + bucketNow, String(Math.round(link.getBoundingClientRect().left)));
+                    } catch (e) {
+                        // only the steadier first paint is lost
+                    }
+                }
+            }, 8000);
+
             if (!enabled || !document.head) {
                 return;
             }
@@ -241,6 +254,35 @@ if (typeof window.customTabsPlugin == 'undefined') {
             document.head.appendChild(style);
             document.documentElement.classList.add('customTabsHold', 'customTabsLogoWait');
 
+            // Something added late at the start of the header (KefinTweaks' menu
+            // button, for one) would push the logo and name sideways. Where
+            // the logo ended up last time is remembered per window size, and
+            // the space is kept free from the start while the header waits.
+            const bucket = window.innerWidth >= 1100 ? 'wide' : (window.innerWidth >= 700 ? 'mid' : 'narrow');
+            const leftKey = 'customTabs.logoLeft.v1.' + bucket;
+            let cachedLeft = 0;
+            try {
+                cachedLeft = parseFloat(window.localStorage.getItem(leftKey)) || 0;
+            } catch (e) {
+                cachedLeft = 0;
+            }
+            const logoParts = () => {
+                const stack = document.querySelector('.MuiAppBar-root .MuiToolbar-root > .MuiStack-root');
+                const link = stack && stack.querySelector('a[href="#/"]');
+                return link ? { stack, link } : null;
+            };
+            const settle = () => {
+                const parts = logoParts();
+                if (!parts || !cachedLeft) {
+                    return;
+                }
+                parts.stack.style.marginLeft = '';
+                const need = cachedLeft - parts.link.getBoundingClientRect().left;
+                if (need > 2 && need < 240) {
+                    parts.stack.style.marginLeft = need + 'px';
+                }
+            };
+
             const t0 = performance.now();
             let last = t0;
             let kefinDone = false;
@@ -252,6 +294,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     const target = record.target && record.target.nodeType === 1 ? record.target : record.target.parentElement;
                     if (target && target.closest && target.closest('.MuiAppBar-root')) {
                         last = performance.now();
+                        settle();
                         return;
                     }
                 }
@@ -262,6 +305,15 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const reveal = () => {
                 window.clearInterval(timer);
                 observer.disconnect();
+                const parts = logoParts();
+                if (parts) {
+                    parts.stack.style.marginLeft = '';
+                    try {
+                        window.localStorage.setItem(leftKey, String(Math.round(parts.link.getBoundingClientRect().left)));
+                    } catch (e) {
+                        // only the steadier first paint is lost
+                    }
+                }
                 document.removeEventListener('kefinTweaksHomePainted', onKefin);
                 document.documentElement.classList.remove('customTabsHold', 'customTabsLogoWait');
             };
