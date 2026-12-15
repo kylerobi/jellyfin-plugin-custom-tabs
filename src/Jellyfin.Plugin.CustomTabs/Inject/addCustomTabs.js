@@ -136,6 +136,71 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
         },
 
+        // Jellyfin's header shows the server's name next to the logo, and
+        // "Jellyfin" until the server's name has been loaded. The name is
+        // remembered in this browser (or taken from the page title the server
+        // sent) and put in place the moment the header is drawn, so the
+        // header never shows the wrong name first.
+        serverNameKey: 'customTabs.serverName.v1',
+
+        startServerName: function() {
+            if (this.serverNameStarted) {
+                return;
+            }
+            this.serverNameStarted = true;
+
+            let known = '';
+            try {
+                known = window.localStorage.getItem(this.serverNameKey) || '';
+            } catch (e) {
+                known = '';
+            }
+            if (!known && document.title && document.title !== 'Jellyfin') {
+                known = document.title;
+            }
+            this.knownServerName = known;
+
+            const place = () => {
+                const link = document.querySelector('.MuiAppBar-root .MuiToolbar-root a[href="#/"]');
+                const wanted = this.knownServerName;
+                if (!link || !wanted) {
+                    return;
+                }
+                const node = Array.from(link.childNodes).find((n) => n.nodeType === 3 && n.nodeValue.trim() !== '');
+                if (node && node.nodeValue !== wanted) {
+                    node.nodeValue = wanted;
+                }
+            };
+
+            const observer = new MutationObserver(place);
+            observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+            window.setTimeout(() => observer.disconnect(), 30000);
+            place();
+
+            // The real name, once Jellyfin knows it: remember it and fix the
+            // header if it still shows something else
+            const load = () => {
+                if (typeof ApiClient === 'undefined' || typeof ApiClient.getPublicSystemInfo !== 'function') {
+                    window.setTimeout(load, 300);
+                    return;
+                }
+                ApiClient.getPublicSystemInfo().then((info) => {
+                    const name = info && (info.ServerName || info.serverName);
+                    if (name) {
+                        this.knownServerName = name;
+                        this.serverNameLoaded = true;
+                        try {
+                            window.localStorage.setItem(this.serverNameKey, name);
+                        } catch (e) {
+                            // only the faster first paint is lost
+                        }
+                        place();
+                    }
+                }).catch(() => {});
+            };
+            load();
+        },
+
         // Until the header is complete (Jellyfin's tabs and icons, this
         // plugin's tabs, what other plugins add) its tabs and icons stay
         // transparent and then fade in together. The logo is always visible.
@@ -170,8 +235,12 @@ if (typeof window.customTabsPlugin == 'undefined') {
             style.textContent = rest + '{transition:opacity .4s ease}'
                 + 'html.customTabsHold ' + rest.split(',').join(',html.customTabsHold ')
                 + '{opacity:0 !important;pointer-events:none !important}';
+            // Jellyfin's stock logo is swapped for the site's own by the custom
+            // CSS, which arrives a little later: the logo's picture (not its
+            // name) waits for that stylesheet so the stock one never shows
+            style.textContent += 'html.customTabsLogoWait .MuiAppBar-root .MuiToolbar-root a[href="#/"] img{opacity:0 !important}';
             document.head.appendChild(style);
-            document.documentElement.classList.add('customTabsHold');
+            document.documentElement.classList.add('customTabsHold', 'customTabsLogoWait');
 
             const t0 = performance.now();
             let last = t0;
@@ -190,16 +259,20 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
             observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'href', 'title'] });
 
+            const brandingLoaded = () => Array.prototype.some.call(document.styleSheets, (sheet) => /branding\/css/i.test(sheet.href || ''));
             const reveal = () => {
                 window.clearInterval(timer);
                 observer.disconnect();
                 document.removeEventListener('kefinTweaksHomePainted', onKefin);
-                document.documentElement.classList.remove('customTabsHold');
+                document.documentElement.classList.remove('customTabsHold', 'customTabsLogoWait');
             };
 
             timer = window.setInterval(() => {
                 const now = performance.now();
                 const elapsed = now - t0;
+                if (elapsed >= 2500 || brandingLoaded()) {
+                    document.documentElement.classList.remove('customTabsLogoWait');
+                }
                 if (elapsed >= 6000) {
                     reveal();
                     return;
@@ -2295,6 +2368,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
         }
     });
 
+    window.customTabsPlugin.startServerName();
     window.customTabsPlugin.startHeaderFade();
     console.log('CustomTabs: Plugin setup complete');
 }
