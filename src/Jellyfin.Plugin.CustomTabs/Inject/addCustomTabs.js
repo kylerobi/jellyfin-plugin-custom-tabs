@@ -1120,6 +1120,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // icons sit against the avatar (a wrapper with display:contents ignores
                 // margins, which is why the first real item can't do this)
                 + '.customTabsIconGroup::before{content:"";flex:0 0 0;margin-left:auto;}'
+                // the "More" dropdown holds tabs from the left, so it stays on their side
+                + '.customTabsIconGroup>.MuiButton-root{order:-1;}'
                 + '.customTabsPinnedRight{flex-shrink:0;}'
                 + '}';
             document.head.appendChild(style);
