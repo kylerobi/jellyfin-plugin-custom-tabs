@@ -1116,7 +1116,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + 'overscroll-behavior-x:contain;padding-top:4px;padding-bottom:4px;}'
                 + '.customTabsIconGroup::-webkit-scrollbar{display:none;}'
                 + '.customTabsIconGroup>*{flex-shrink:0;}'
-                + '.customTabsIconGroup>:first-child{margin-left:auto;}'
+                // an empty first item with an auto margin takes the free space, so the
+                // icons sit against the avatar (a wrapper with display:contents ignores
+                // margins, which is why the first real item can't do this)
+                + '.customTabsIconGroup::before{content:"";flex:0 0 0;margin-left:auto;}'
                 + '.customTabsPinnedRight{flex-shrink:0;}'
                 + '}';
             document.head.appendChild(style);
