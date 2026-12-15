@@ -245,7 +245,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + '.MuiAppBar-root .MuiToolbar-root > :not(.MuiStack-root)';
             const style = document.createElement('style');
             style.id = 'customTabsHeaderFade';
-            style.textContent = rest + '{transition:opacity .4s ease}'
+            // The fade is an animation, which other styles' transitions can't cut short
+            style.textContent = '@keyframes customTabsFade{from{opacity:0}to{opacity:1}}'
+                + 'html.customTabsReveal ' + rest.split(',').join(',html.customTabsReveal ')
+                + '{animation:customTabsFade .7s ease-out both !important}'
                 + 'html.customTabsHold ' + rest.split(',').join(',html.customTabsHold ')
                 + '{opacity:0 !important;pointer-events:none !important}';
             // Jellyfin's stock logo is swapped for the site's own by the custom
@@ -359,7 +362,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     }
                 }
                 document.removeEventListener('kefinTweaksHomePainted', onKefin);
-                document.documentElement.classList.remove('customTabsHold', 'customTabsLogoWait');
+                const root = document.documentElement;
+                root.classList.add('customTabsReveal');
+                root.classList.remove('customTabsHold', 'customTabsLogoWait');
+                window.setTimeout(() => root.classList.remove('customTabsReveal'), 900);
             };
 
             timer = window.setInterval(() => {
