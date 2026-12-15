@@ -2117,7 +2117,28 @@ if (typeof window.customTabsPlugin == 'undefined') {
                         delete el.dataset.ctInset;
                     });
                     this.scheduleModernSync();
+                    // once the resize has settled (no polling, one short timer)
+                    window.clearTimeout(this.strayMoreTimer);
+                    this.strayMoreTimer = window.setTimeout(() => this.hideStrayMore(), 250);
                 });
+            }
+        },
+
+        // After a resize Jellyfin can leave its "More" button showing with no
+        // tabs beside it (a reload doesn't show it). Without the tab bar there is
+        // nothing for it to hold, so it is hidden until the tab bar is back.
+        hideStrayMore: function() {
+            const toolbar = document.querySelector('.MuiAppBar-root .MuiToolbar-root');
+            const more = toolbar && toolbar.querySelector('[aria-controls="user-view-overflow-menu"]');
+            if (!more) {
+                return;
+            }
+            const hasTabs = !!toolbar.querySelector(':scope > .MuiStack-root');
+            const hidden = more.style.display === 'none';
+            if (!hasTabs && !hidden) {
+                more.style.display = 'none';
+            } else if (hasTabs && hidden) {
+                more.style.removeProperty('display');
             }
         },
 
