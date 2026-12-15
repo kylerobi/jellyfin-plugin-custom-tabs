@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-custom-tabs/main/src/logo.png",
     "versions": [
       {
+        "version": "1.0.2.210",
+        "changelog": "- Jellyfin's own and other plugins' header icons (for example Cast, SyncPlay or a theme picker) can be shown as items in the user menu instead of the header, from the Header icon order list.\n- Fixed header icons moved to the user menu hiding every other icon next to them on desktop.\n- Popups of header icons moved to the user menu (such as the skin picker) open under the profile picture instead of at the screen edge.\n- Fixed all header icons disappearing on some page loads when icons are moved to the user menu.\n- The header no longer changes in steps while the page loads: custom tabs, hidden tabs and icon order appear at first paint on repeat visits.\n- The header's tabs and icons now fade in together once everything has loaded instead of appearing piece by piece (the logo is always shown). Can be turned off in the Custom Tabs settings.\n- The header no longer shows \"Jellyfin\" or the stock logo for a moment before your server's name and logo.\n- The logo and server name no longer jump sideways while the page loads.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-custom-tabs/releases/download/beta-1.0.2.210/custom-tabs_1.0.2.210.zip",
+        "checksum": "11cae6edfec56b27ce7d5e31f97eb29a",
+        "timestamp": "2026-12-15T01:22:40Z"
+      },
+      {
         "version": "1.0.2.209",
         "changelog": "- Jellyfin's own and other plugins' header icons (for example Cast, SyncPlay or a theme picker) can be shown as items in the user menu instead of the header, from the Header icon order list.\n- Fixed header icons moved to the user menu hiding every other icon next to them on desktop.\n- Popups of header icons moved to the user menu (such as the skin picker) open under the profile picture instead of at the screen edge.\n- Fixed all header icons disappearing on some page loads when icons are moved to the user menu.\n- The header no longer changes in steps while the page loads: custom tabs, hidden tabs and icon order appear at first paint on repeat visits.\n- The header's tabs and icons now fade in together once everything has loaded instead of appearing piece by piece (the logo is always shown). Can be turned off in the Custom Tabs settings.\n- The header no longer shows \"Jellyfin\" or the stock logo for a moment before your server's name and logo.",
         "targetAbi": "12.0.0.0",
