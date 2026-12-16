@@ -281,6 +281,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
         },
 
         layoutPhoneMore: function() {
+            this.updateAdminFlag();
             const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
             const phone = toolbar && window.innerWidth <= 480 && !toolbar.querySelector(':scope > .MuiStack-root');
             const group = phone && Array.from(toolbar.children).find((c) => c.tagName === 'DIV'
@@ -491,6 +492,35 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
         },
 
+        // Lets the site's own CSS tell administrators from other users:
+        // <html data-ct-admin> is set while the signed-in user is an administrator.
+        // Asked once per signed-in user.
+        updateAdminFlag: function() {
+            const root = document.documentElement;
+            const id = this.bootUserId();
+            if (!id) {
+                root.removeAttribute('data-ct-admin');
+                this.adminFlagFor = null;
+                return;
+            }
+            if (id === this.adminFlagFor || typeof ApiClient.getCurrentUser !== 'function') {
+                return;
+            }
+            this.adminFlagFor = id;
+            ApiClient.getCurrentUser().then((user) => {
+                if (this.adminFlagFor !== id) {
+                    return;
+                }
+                if (user && user.Policy && user.Policy.IsAdministrator) {
+                    root.setAttribute('data-ct-admin', '');
+                } else {
+                    root.removeAttribute('data-ct-admin');
+                }
+            }).catch(() => {
+                this.adminFlagFor = null;
+            });
+        },
+
         resetLeftMore: function() {
             document.querySelectorAll('.customTabsPromoted').forEach((el) => el.remove());
             document.querySelectorAll('.customTabsPromotedRow').forEach((el) => el.classList.remove('customTabsPromotedRow'));
@@ -498,6 +528,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
         },
 
         layoutLeftMore: function() {
+            this.updateAdminFlag();
             // Our own changes below must not start another layout
             if (this.leftMoreObserver) {
                 this.leftMoreObserver.disconnect();
