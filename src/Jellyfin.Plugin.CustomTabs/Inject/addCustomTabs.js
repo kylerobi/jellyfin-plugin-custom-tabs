@@ -630,6 +630,71 @@ if (typeof window.customTabsPlugin == 'undefined') {
             load();
         },
 
+        revealIconsKey: 'customTabs.revealIcons.v1',
+
+        // The names of the icons on the right of the header, ours left out
+        // (those come from the saved settings), as they are shown now
+        headerIconLabelsNow: function() {
+            const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
+            if (!toolbar) {
+                return [];
+            }
+            const labels = [];
+            toolbar.querySelectorAll(':scope > :not(.MuiStack-root) :is(button, a[href], [role="button"])').forEach((el) => {
+                if (!el.getClientRects().length || this.ourHeaderButtonIn(el) || el.closest('.customTabsInUserMenu')
+                    || el.classList.contains('customTabsPhoneMore') || el.classList.contains('customTabsPhoneHidden')
+                    || el.querySelector('.MuiAvatar-root') || el.closest('.customTabsPinnedRight')) {
+                    return;
+                }
+                const label = this.nativeButtonLabel(el);
+                if (label && labels.indexOf(label) === -1) {
+                    labels.push(label);
+                }
+            });
+            return labels;
+        },
+
+        // The icons that were there at each of the last two reveals. What the
+        // header waits for is what was there both times, so an icon that only
+        // sometimes exists (SyncPlay with no group, say) is not waited for.
+        expectedHeaderIcons: function() {
+            try {
+                const saved = JSON.parse(window.localStorage.getItem(this.revealIconsKey) || 'null');
+                if (Array.isArray(saved) && saved.length) {
+                    const first = saved[0] || [];
+                    return saved.length > 1 ? first.filter((label) => (saved[1] || []).indexOf(label) !== -1) : first;
+                }
+            } catch (e) {
+                // nothing remembered: nothing to wait for
+            }
+            return [];
+        },
+
+        saveRevealIcons: function() {
+            try {
+                const now = this.headerIconLabelsNow();
+                if (!now.length) {
+                    return;
+                }
+                const saved = JSON.parse(window.localStorage.getItem(this.revealIconsKey) || 'null');
+                // A reveal that came without an icon that was there before (it was
+                // late, or the plugin was switched off) only counts after three
+                // in a row, so one slow load doesn't make the next ones wait less
+                const missing = this.expectedHeaderIcons().filter((label) => now.indexOf(label) === -1);
+                const missKey = this.revealIconsKey + '.miss';
+                const misses = missing.length ? (parseInt(window.localStorage.getItem(missKey), 10) || 0) + 1 : 0;
+                if (missing.length && misses < 3) {
+                    window.localStorage.setItem(missKey, String(misses));
+                    return;
+                }
+                window.localStorage.removeItem(missKey);
+                const list = [now].concat(Array.isArray(saved) ? saved.slice(0, 1) : []);
+                window.localStorage.setItem(this.revealIconsKey, JSON.stringify(list));
+            } catch (e) {
+                // only the wait for late icons is lost
+            }
+        },
+
         // Until the header is complete (Jellyfin's tabs and icons, this
         // plugin's tabs, what other plugins add) its tabs and icons stay
         // transparent and then fade in together. The logo is always visible.
@@ -734,6 +799,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             let kefinDone = false;
             let timer = 0;
             const onKefin = () => { kefinDone = true; };
+            const expectedIcons = this.expectedHeaderIcons();
             document.addEventListener('kefinTweaksHomePainted', onKefin);
             const observer = new MutationObserver((records) => {
                 for (const record of records) {
@@ -815,6 +881,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     window.setTimeout(() => { if (this.stopLate) { this.stopLate(); } }, 8000);
                 }
                 document.removeEventListener('kefinTweaksHomePainted', onKefin);
+                this.saveRevealIcons();
                 const root = document.documentElement;
                 root.classList.add('customTabsReveal');
                 root.classList.remove('customTabsHold', 'customTabsLogoWait');
@@ -846,7 +913,11 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // itself by pushing the logo there; otherwise wait for KefinTweaks
                 const kefinOk = !kefin || kefinDone || (cachedLeft ? elapsed >= 800 : false)
                     || elapsed >= 3500 || (!onHome && elapsed >= 3000);
-                if (this.headerSynced && kefinOk && now - last >= 400) {
+                // every icon that was there at the last two reveals is there again
+                // (the six-second limit and the 4.5 s one below still apply)
+                const present = this.headerIconLabelsNow();
+                const iconsOk = elapsed >= 4000 || expectedIcons.every((label) => present.indexOf(label) !== -1);
+                if (this.headerSynced && kefinOk && iconsOk && now - last >= 400) {
                     reveal();
                 }
             }, 100);
