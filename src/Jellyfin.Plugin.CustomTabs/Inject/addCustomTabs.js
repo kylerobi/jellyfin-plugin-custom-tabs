@@ -441,6 +441,137 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
         },
 
+        // Wide windows: Jellyfin shows a fixed number of library tabs (3, 5 or 8
+        // by window width) and puts the rest in its "More" menu, even when the
+        // header has plenty of room. Here the tabs from that menu are copied into
+        // the tab bar for as long as they fit before the middle of the window;
+        // their menu rows are hidden, and "More" goes away if nothing is left.
+        // The copies are plain links (the menu rows' own addresses); nothing of
+        // Jellyfin's is moved. Runs on load, resize, navigation and when the
+        // header changes; there is no timer loop. KefinTweaks skins are left alone.
+        startLeftMore: function() {
+            if (this.leftMoreStarted || !document.head) {
+                return;
+            }
+            this.leftMoreStarted = true;
+
+            const style = document.createElement('style');
+            style.id = 'customTabsLeftMore';
+            style.textContent = '.customTabsPromotedRow,.customTabsMoreGone{display:none !important;}';
+            document.head.appendChild(style);
+
+            const run = () => {
+                window.clearTimeout(this.leftMoreTimer);
+                this.leftMoreTimer = window.setTimeout(() => this.layoutLeftMore(), 250);
+            };
+            this.scheduleLeftMore = run;
+            window.addEventListener('resize', run);
+            window.addEventListener('hashchange', run);
+            const watch = () => {
+                const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
+                if (!toolbar || this.leftMoreWatched === toolbar) {
+                    return !!toolbar;
+                }
+                this.leftMoreWatched = toolbar;
+                if (this.leftMoreObserver) {
+                    this.leftMoreObserver.disconnect();
+                }
+                this.leftMoreObserver = new MutationObserver(run);
+                this.leftMoreObserver.observe(toolbar, { childList: true, subtree: true });
+                run();
+                return true;
+            };
+            if (!watch()) {
+                const finder = new MutationObserver(() => {
+                    if (watch()) {
+                        finder.disconnect();
+                    }
+                });
+                finder.observe(document.body || document.documentElement, { childList: true, subtree: true });
+            }
+        },
+
+        resetLeftMore: function() {
+            document.querySelectorAll('.customTabsPromoted').forEach((el) => el.remove());
+            document.querySelectorAll('.customTabsPromotedRow').forEach((el) => el.classList.remove('customTabsPromotedRow'));
+            document.querySelectorAll('.customTabsMoreGone').forEach((el) => el.classList.remove('customTabsMoreGone'));
+        },
+
+        layoutLeftMore: function() {
+            // Our own changes below must not start another layout
+            if (this.leftMoreObserver) {
+                this.leftMoreObserver.disconnect();
+            }
+            try {
+                this.resetLeftMore();
+                const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
+                const stack = toolbar && toolbar.querySelector(':scope > .MuiStack-root');
+                const more = toolbar && toolbar.querySelector('[aria-controls="user-view-overflow-menu"]');
+                const menu = document.getElementById('user-view-overflow-menu');
+                if (!stack || !more || !menu || window.innerWidth < 900
+                    || document.documentElement.hasAttribute('data-kt-skinned') || more.style.display === 'none') {
+                    return;
+                }
+                const rows = Array.from(menu.querySelectorAll('a[role="menuitem"]'));
+                const template = Array.from(stack.querySelectorAll('a.MuiButton-root')).find((el) => el.querySelector('.MuiButton-startIcon'));
+                if (!rows.length || !template) {
+                    return;
+                }
+
+                const limit = window.innerWidth / 2;
+                let promoted = 0;
+                for (let i = 0; i < rows.length; i++) {
+                    const row = rows[i];
+                    const clone = template.cloneNode(true);
+                    clone.removeAttribute('id');
+                    clone.removeAttribute('aria-current');
+                    clone.removeAttribute('tabindex');
+                    clone.classList.add('customTabsPromoted');
+                    clone.classList.remove('customTabsActiveTab', 'Mui-focusVisible');
+                    clone.setAttribute('href', row.getAttribute('href') || '#');
+                    if (row.getAttribute('target')) {
+                        clone.setAttribute('target', row.getAttribute('target'));
+                        clone.setAttribute('rel', row.getAttribute('rel') || 'noopener noreferrer');
+                    } else {
+                        clone.removeAttribute('target');
+                        clone.removeAttribute('rel');
+                    }
+                    const selected = row.classList.contains('Mui-selected');
+                    clone.classList.toggle('MuiButton-colorPrimary', selected);
+                    clone.classList.toggle('MuiButton-colorInherit', !selected);
+
+                    const label = ((row.querySelector('.MuiListItemText-root') || row).textContent || '').trim();
+                    const iconBox = clone.querySelector('.MuiButton-startIcon');
+                    const rowIcon = row.querySelector('.MuiListItemIcon-root');
+                    if (iconBox) {
+                        iconBox.replaceChildren(...(rowIcon ? Array.from(rowIcon.childNodes).map((n) => n.cloneNode(true)) : []));
+                    }
+                    const text = Array.from(clone.childNodes).find((n) => n.nodeType === 3 && n.textContent.trim());
+                    if (text) {
+                        text.textContent = label;
+                    } else {
+                        iconBox.after(document.createTextNode(label));
+                    }
+
+                    stack.appendChild(clone);
+                    const right = clone.getBoundingClientRect().right;
+                    if (right > limit) {
+                        clone.remove();
+                        break;
+                    }
+                    row.classList.add('customTabsPromotedRow');
+                    promoted++;
+                }
+                if (promoted === rows.length) {
+                    more.classList.add('customTabsMoreGone');
+                }
+            } finally {
+                if (this.leftMoreObserver && this.leftMoreWatched) {
+                    this.leftMoreObserver.observe(this.leftMoreWatched, { childList: true, subtree: true });
+                }
+            }
+        },
+
         startServerName: function() {
             if (this.serverNameStarted) {
                 return;
@@ -2824,6 +2955,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
     window.customTabsPlugin.startServerName();
     window.customTabsPlugin.startLogoHome();
     window.customTabsPlugin.startPhoneMore();
+    window.customTabsPlugin.startLeftMore();
     window.customTabsPlugin.startHeaderFade();
     console.log('CustomTabs: Plugin setup complete');
 }
