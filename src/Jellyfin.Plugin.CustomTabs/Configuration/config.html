@@ -180,7 +180,7 @@
                         <input type="checkbox" class="customTabCheckbox" data-id="chkShowInHeader" checked />
                         <span>Show in the header</span>
                     </label>
-                    <div class="fieldDescription checkboxFieldDescription">Untick to keep the tab only in the side menu. Enabled (at the top) turns it off everywhere.</div>
+                    <div class="fieldDescription checkboxFieldDescription">Untick to keep the tab only in the side menu or the user menu. Enabled (at the top) turns it off everywhere.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="customTabCheckboxLabel">
@@ -188,6 +188,13 @@
                         <span>Show in the side menu</span>
                     </label>
                     <div class="fieldDescription checkboxFieldDescription">The menu that opens from the menu button, which lists the tabs on small screens. Works with either placement.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="customTabCheckboxLabel">
+                        <input type="checkbox" class="customTabCheckbox" data-id="chkShowInUserMenu" />
+                        <span>Show in the user menu</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Also lists the tab in the menu that opens from the profile picture on the right of the header. Works with either placement; untick Show in the header to have it only there. Applies to the newer header layout.</div>
                 </div>
             </div>
 
@@ -288,6 +295,7 @@
                             TintImage: tabConfig.querySelector("[data-id=chkTintImage]").checked,
                             HideTitle: tabConfig.querySelector("[data-id=chkHideTitle]").checked,
                             Placement: tabConfig.querySelector("[data-id=selPlacement]").value,
+                            ShowInUserMenu: tabConfig.querySelector("[data-id=chkShowInUserMenu]").checked,
                             Enabled: tabConfig.querySelector("[data-id=chkEnabled]").checked,
                         };
                         
@@ -545,6 +553,10 @@
                             CustomTabsConfig.renderOrderList();
                             return;
                         }
+                        if (event.target.getAttribute('data-id') === "chkShowInUserMenu") {
+                            CustomTabsConfig.renderOrderList();
+                            return;
+                        }
                         if (event.target.getAttribute('data-id') === "chkEnabled" || event.target.getAttribute('data-id') === "selPlacement") {
                             CustomTabsConfig.updateCardState(event.target.closest("[data-id=tab-config]"));
                             return;
@@ -613,6 +625,18 @@
                                 const entry = CustomTabsConfig.orderLists.tabs.entries().find(function (e) { return e.key === key; });
                                 if (rowName && entry) {
                                     rowName.textContent = CustomTabsConfig.rowName('tabs', entry, !rowName.closest('[data-key]').classList.contains('isDisabled'));
+                                }
+                                return;
+                            }
+                            if (event.target.hasAttribute('data-usermenu-toggle')) {
+                                // Kept on the tab's card; its change handler updates the lists
+                                const id = event.target.getAttribute('data-usermenu-toggle').substring(7);
+                                const card = Array.from(document.querySelectorAll("[data-id=tab-config]"))
+                                    .find(function (c) { return c.dataset.tabId === id; });
+                                if (card) {
+                                    const box = card.querySelector('[data-id=chkShowInUserMenu]');
+                                    box.checked = event.target.checked;
+                                    box.dispatchEvent(new Event('change', { bubbles: true }));
                                 }
                                 return;
                             }
@@ -749,6 +773,7 @@
                             key: 'custom:' + card.dataset.tabId,
                             name: card.querySelector('[data-id=txtDisplayText]').value.trim() || 'Untitled tab',
                             custom: true,
+                            inUserMenu: card.querySelector('[data-id=chkShowInUserMenu]').checked,
                             disabled: !card.querySelector('[data-id=chkEnabled]').checked
                         });
                     });
@@ -933,6 +958,7 @@
                     else if (o && (o.Icon || o.ImageUrl)) notes.push(o.ImageUrl && o.TintImage ? 'new icon, theme colour' : 'new icon');
                     if (!shown) notes.push(entry.custom ? 'disabled' : 'hidden in header');
                     else if (listName === 'icons' && !entry.custom && CustomTabsConfig.orderLists.icons.userMenu.indexOf(entry.key) !== -1) notes.push('in user menu');
+                    if (entry.custom && shown && entry.inUserMenu) notes.push('in user menu');
                     if (entry.custom && CustomTabsConfig.orderLists.tabs.hidden.indexOf(entry.key) !== -1) notes.push('not in header');
                     if (CustomTabsConfig.orderLists.tabs.drawerHidden.indexOf(entry.key) !== -1) notes.push('not in side menu');
                     return text + (notes.length ? ' (' + notes.join(', ') + ')' : '');
@@ -946,6 +972,7 @@
                     if (entry.custom) {
                         li.appendChild(CustomTabsConfig.headerToggle(key));
                         li.appendChild(CustomTabsConfig.drawerToggle(key));
+                        li.appendChild(CustomTabsConfig.userMenuToggle(key, entry.inUserMenu));
                         const note = document.createElement('div');
                         note.className = 'fieldDescription';
                         note.textContent = 'This is a custom tab. Its text, icon and content are set in its card in the Tabs section below.';
@@ -1053,7 +1080,7 @@
                     label.append(input, span);
                     const help = document.createElement('div');
                     help.className = 'fieldDescription';
-                    help.textContent = 'Untick to keep the tab only in the side menu. The switch at the start of the row (Enabled) turns it off everywhere.';
+                    help.textContent = 'Untick to keep the tab only in the side menu or the user menu. The switch at the start of the row (Enabled) turns it off everywhere.';
                     wrap.append(label, help);
                     return wrap;
                 },
@@ -1074,6 +1101,26 @@
                     const help = document.createElement('div');
                     help.className = 'fieldDescription';
                     help.textContent = 'The menu that opens from the menu button, which lists the tabs on small screens.';
+                    wrap.append(label, help);
+                    return wrap;
+                },
+                // "Show in the user menu" checkbox for a custom tab's panel
+                userMenuToggle: function (key, checked) {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'customTabDetailField';
+                    const label = document.createElement('label');
+                    label.className = 'customTabCheckboxLabel';
+                    const input = document.createElement('input');
+                    input.type = 'checkbox';
+                    input.className = 'customTabCheckbox';
+                    input.setAttribute('data-usermenu-toggle', key);
+                    input.checked = checked;
+                    const span = document.createElement('span');
+                    span.textContent = 'Show in the user menu';
+                    label.append(input, span);
+                    const help = document.createElement('div');
+                    help.className = 'fieldDescription';
+                    help.textContent = 'Also lists the tab in the menu that opens from the profile picture on the right of the header.';
                     wrap.append(label, help);
                     return wrap;
                 },
@@ -1274,6 +1321,7 @@
                     template.querySelector('[data-id=chkTintImage]').checked = !!tabConfig.TintImage;
                     template.querySelector('[data-id=chkHideTitle]').checked = !!tabConfig.HideTitle;
                     template.querySelector('[data-id=selPlacement]').value = tabConfig.Placement === 'Right' ? 'Right' : '';
+                    template.querySelector('[data-id=chkShowInUserMenu]').checked = !!tabConfig.ShowInUserMenu;
                     // Tabs saved before this setting existed have no Enabled value
                     template.querySelector('[data-id=chkEnabled]').checked = tabConfig.Enabled !== false;
 

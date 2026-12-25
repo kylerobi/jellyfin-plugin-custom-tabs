@@ -1102,6 +1102,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
 
             this.ensureUserMenuIcons();
+            this.ensureUserMenuTabs();
 
             if (this.showSettingsLink === false || !this.isAuthenticated()) {
                 document.querySelectorAll('.customTabsSettingsLink').forEach((el) => el.remove());
@@ -1165,7 +1166,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 return;
             }
 
-            const template = menu.querySelector('.MuiMenuItem-root');
+            const template = menu.querySelector('.MuiMenuItem-root:not(.customTabsUserMenuTab)');
             if (!template) {
                 return;
             }
@@ -1225,6 +1226,82 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 const list = template.parentElement;
                 list.insertBefore(item, after ? after.nextSibling : list.firstChild);
                 after = item;
+            });
+        },
+
+        // Custom tabs with ShowInUserMenu, in the order set on the settings
+        // page: tab order first, then header icon order
+        userMenuTabs: function() {
+            const order = (this.tabOrder || []).concat(this.headerIconOrder || []).map((key) => String(key).toLowerCase());
+            const rank = (config) => {
+                const at = config.Id ? order.indexOf(`custom:${config.Id}`.toLowerCase()) : -1;
+                return at === -1 ? order.length : at;
+            };
+            return (this.configs || [])
+                .map((config, index) => ({ config, index }))
+                .filter((entry) => entry.config.ShowInUserMenu)
+                .sort((a, b) => rank(a.config) - rank(b.config) || a.index - b.index);
+        },
+
+        // One user menu item per such tab, below the header icons moved there
+        // and above Jellyfin's own items
+        ensureUserMenuTabs: function() {
+            const menu = document.getElementById('app-user-menu');
+            if (!menu) {
+                return;
+            }
+
+            // Recognised by a property, not the class: another plugin may copy
+            // one of these items to make its own, class included
+            const existing = Array.from(menu.querySelectorAll('.customTabsUserMenuTab'))
+                .filter((el) => el.__ctUserMenuTab !== undefined);
+            const wanted = this.isAuthenticated() ? this.userMenuTabs() : [];
+            if (existing.length === wanted.length
+                && existing.every((el, i) => el.__ctUserMenuTab === wanted[i].index)) {
+                return;
+            }
+            existing.forEach((el) => el.remove());
+
+            // A link item of Jellyfin's own (Profile)
+            const template = menu.querySelector('a.MuiMenuItem-root:not(.customTabsUserMenuIcon):not(.customTabsUserMenuTab):not(.customTabsSettingsLink)');
+            if (!wanted.length || !template) {
+                return;
+            }
+
+            this.ensureIconStyles();
+            const list = template.parentElement;
+            const icons = Array.from(list.children).filter((el) => el.classList.contains('customTabsUserMenuIcon'));
+            const before = icons.length ? icons[icons.length - 1].nextSibling : list.firstChild;
+            wanted.forEach(({ config, index }) => {
+                const item = template.cloneNode(true);
+                item.__ctUserMenuTab = index;
+                item.classList.add('customTabsUserMenuTab');
+                item.classList.remove('Mui-focusVisible', 'Mui-selected');
+                item.removeAttribute('id');
+                item.setAttribute('href', `#/home?tab=${index + 2}`);
+                item.setAttribute('tabindex', '-1');
+
+                const iconBox = item.querySelector('.MuiListItemIcon-root');
+                if (iconBox) {
+                    // Left empty without an icon, so the text lines up
+                    const icon = this.buildTabIcon(config);
+                    iconBox.replaceChildren(...(icon ? [icon] : []));
+                }
+
+                const text = item.querySelector('.MuiListItemText-root .MuiTypography-root') || item.querySelector('.MuiListItemText-root');
+                if (text) {
+                    text.textContent = config.Title;
+                }
+
+                // The link opens the tab; only closing the menu is left to do
+                item.addEventListener('click', () => {
+                    const backdrop = menu.querySelector('.MuiBackdrop-root');
+                    if (backdrop) {
+                        backdrop.click();
+                    }
+                });
+
+                list.insertBefore(item, before);
             });
         },
 
@@ -1630,6 +1707,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + '.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu :is(button,a,[role="button"]){position:absolute !important;right:0 !important;top:0 !important;'
                 + 'width:1px !important;height:1px !important;min-width:0 !important;min-height:0 !important;margin:0 !important;padding:0 !important;'
                 + 'opacity:0 !important;pointer-events:none !important;overflow:hidden !important;}'
+                + '.customTabsUserMenuTab .material-icons{font-size:1.5rem;}'
+                + '.customTabsUserMenuTab .customTabImage{width:24px;height:24px;}'
                 + '.customTabsUserMenuIcon .material-icons,.customTabsUserMenuIcon svg{font-size:1.5rem;width:1.5rem;height:1.5rem;}'
                 + '.customTabsIconOnly{margin-left:0 !important;margin-right:0 !important;}'
                 + '.customTabsOverrideIcon.material-icons{font-size:20px;}'

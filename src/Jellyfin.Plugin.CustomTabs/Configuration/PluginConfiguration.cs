@@ -112,5 +112,9 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
         // "" (default) puts the tab in the tab bar on the left; "Right" puts
         // it among the icon buttons on the right of the header instead.
         public string Placement { get; set; } = string.Empty;
+
+        // Also list the tab in the user menu (profile picture) of the newer
+        // header. Independent of Placement and of being shown in the header.
+        public bool ShowInUserMenu { get; set; }
     }
 }
