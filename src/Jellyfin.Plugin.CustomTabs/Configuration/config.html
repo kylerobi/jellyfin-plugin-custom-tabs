@@ -19,7 +19,42 @@
         <hr class="solid">
 
         <form class="customTabsConfigurationForm">
-            <div class="customTabOrderSection">
+            <div class="customTabNav" role="group" aria-label="Settings sections">
+                <button type="button" class="customTabNavButton" data-show-section="tabs">My tabs</button>
+                <button type="button" class="customTabNavButton" data-show-section="tabs-order">Tab order</button>
+                <button type="button" class="customTabNavButton" data-show-section="icons">Header icons</button>
+                <button type="button" class="customTabNavButton" data-show-section="menu">User menu</button>
+                <button type="button" class="customTabNavButton" data-show-section="general">General</button>
+            </div>
+            <div data-section="tabs">
+            <h2 class="sectionTitle">My tabs</h2>
+            <div class="customTabListActions">
+                <button id="btnExpandAll" is="emby-button" type="button" class="emby-button raised"><span>Expand all</span></button>
+                <button id="btnCollapseAll" is="emby-button" type="button" class="emby-button raised"><span>Collapse all</span></button>
+            </div>
+            <div id="configurationWrapper">
+            </div>
+            <button id="btnAddCustomTab" is="emby-button" type="button" class="raised button block">
+                <span>Add new Tab</span>
+            </button>
+            </div>
+            <div class="customTabOrderSection" data-section="tabs-order">
+                <h2 class="sectionTitle">Tab order</h2>
+                <div class="fieldDescription">Number the tabs in the order they should appear in the header, Jellyfin's own tabs included. Change a number or use the arrows. Use the switch at the start of a row to show or hide that tab in the header (for a custom tab it is the same as its Enabled switch), and the ▾ button for its other settings, including whether it appears in the side menu. Applies to the newer header layout, where libraries appear as tabs; in the classic layout custom tabs always come after Home and Favorites. Tabs set to Header icons (right) are ordered in the next list.</div>
+                <ol id="tabOrderList" class="customTabOrderList" data-list="tabs"></ol>
+            </div>
+            <div class="customTabOrderSection" data-section="icons">
+                <h2 class="sectionTitle">Header icon order</h2>
+                <div class="fieldDescription">Number the icon buttons on the right of the header, Jellyfin's own (and other plugins') together with tabs set to Header icons (right). Jellyfin's icons are listed once you have opened the Jellyfin home page in this browser with this version of the plugin installed. The user menu (profile picture) is pinned to the right end, like the menu button on the left, and can't be moved. Use the switch at the start of a row to show or hide that icon. Tick <b>In user menu</b> to show one of Jellyfin's (or another plugin's) icons as an item in the user menu instead; it opens the same popup.</div>
+                <ol id="headerIconOrderList" class="customTabOrderList" data-list="icons"></ol>
+                <div class="fieldDescription" data-id="headerIconsHint" style="display:none;">No Jellyfin icons found yet. Open the Jellyfin home page in this browser, then come back to this page.</div>
+            </div>
+            <div class="customTabOrderSection" data-section="menu">
+                <h2 class="sectionTitle">User menu order</h2>
+                <div class="fieldDescription">Number the entries you have put in the user menu (the menu that opens from the profile picture): tabs with Show in the user menu ticked, and header icons with In user menu ticked. Jellyfin's own items always come after them. Applies to the newer header layout.</div>
+                <ol id="userMenuOrderList" class="customTabOrderList" data-list="menu"></ol>
+            </div>
+            <div class="customTabOrderSection" data-section="general">
                 <h2 class="sectionTitle">General</h2>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="customTabCheckboxLabel">
@@ -36,35 +71,24 @@
                     <div class="fieldDescription checkboxFieldDescription">Keeps the header's tabs and icons hidden while the page loads and shows them together once they are all in place, so the header doesn't change in steps. The logo stays visible, with the server's remembered name in place of Jellyfin's stock "Jellyfin" while it loads, and its picture waits for your custom CSS so the stock logo never shows first. Shown after at most six seconds even if something is slow. Applies to the newer header layout, from a browser's second visit on.</div>
                 </div>
             </div>
-            <div class="customTabOrderSection">
-                <h2 class="sectionTitle">Tab order</h2>
-                <div class="fieldDescription">Number the tabs in the order they should appear in the header, Jellyfin's own tabs included. Change a number or use the arrows. Use the switch at the start of a row to show or hide that tab in the header (for a custom tab it is the same as its Enabled switch), and the ▾ button for its other settings, including whether it appears in the side menu. Applies to the newer header layout, where libraries appear as tabs; in the classic layout custom tabs always come after Home and Favorites. Tabs set to Header icons (right) are ordered in the next list.</div>
-                <ol id="tabOrderList" class="customTabOrderList" data-list="tabs"></ol>
+            <div class="customTabSaveBar">
+                <button id="saveConfig" is="emby-button" type="submit" class="emby-button raised button-submit block">
+                    <span>Save</span>
+                </button>
             </div>
-            <div class="customTabOrderSection">
-                <h2 class="sectionTitle">Header icon order</h2>
-                <div class="fieldDescription">Number the icon buttons on the right of the header, Jellyfin's own (and other plugins') together with tabs set to Header icons (right). Jellyfin's icons are listed once you have opened the Jellyfin home page in this browser with this version of the plugin installed. The user menu (profile picture) is pinned to the right end, like the menu button on the left, and can't be moved. Use the switch at the start of a row to show or hide that icon. Tick <b>In user menu</b> to show one of Jellyfin's (or another plugin's) icons as an item in the user menu instead; it opens the same popup.</div>
-                <ol id="headerIconOrderList" class="customTabOrderList" data-list="icons"></ol>
-                <div class="fieldDescription" data-id="headerIconsHint" style="display:none;">No Jellyfin icons found yet. Open the Jellyfin home page in this browser, then come back to this page.</div>
-            </div>
-            <h2 class="sectionTitle">Tabs</h2>
-            <div class="customTabListActions">
-                <button id="btnExpandAll" is="emby-button" type="button" class="emby-button raised"><span>Expand all</span></button>
-                <button id="btnCollapseAll" is="emby-button" type="button" class="emby-button raised"><span>Collapse all</span></button>
-            </div>
-            <div id="configurationWrapper">
-            </div>
-            <button id="btnAddCustomTab" is="emby-button" type="button" class="raised button block">
-                <span>Add new Tab</span>
-            </button>
-            <br />
-            <br />
-            <button id="saveConfig" is="emby-button" type="submit" class="emby-button raised button-submit block">
-                <span>Save</span>
-            </button>
         </form>
     </div>
     <style>
+        /* One section at a time, picked with the buttons at the top */
+        #customTabsConfigurationPage .customTabNav { display: flex; flex-wrap: wrap; gap: .5em; margin: 1em 0 1.5em; }
+        #customTabsConfigurationPage .customTabNavButton { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15); border-radius: 2em; padding: .5em 1.1em; color: inherit; font: inherit; cursor: pointer; }
+        #customTabsConfigurationPage .customTabNavButton:hover { background: rgba(255,255,255,.16); }
+        #customTabsConfigurationPage .customTabNavButton:focus-visible { outline: 2px solid #00a4dc; outline-offset: 2px; }
+        #customTabsConfigurationPage .customTabNavButton[aria-pressed="true"] { background: #00a4dc; border-color: #00a4dc; color: #fff; }
+        #customTabsConfigurationPage [data-section][hidden] { display: none; }
+        /* Save covers every section, so it stays in view */
+        #customTabsConfigurationPage .customTabSaveBar { position: sticky; bottom: 0; z-index: 10; padding: .6em 0; background: #101010; background: var(--jf-palette-background-default, #101010); }
+        #customTabsConfigurationPage .customTabSaveBar .button-submit { margin: 0; }
         /* Setting descriptions shown as popups from an "info" icon */
         #customTabsConfigurationPage .customTabInfo { position: relative; display: inline-flex; align-items: center; vertical-align: middle; margin-left: .35em; cursor: help; opacity: .7; font-size: 1rem; line-height: 1; font-weight: normal; }
         #customTabsConfigurationPage .customTabInfo:hover, #customTabsConfigurationPage .customTabInfo:focus-visible, #customTabsConfigurationPage .customTabInfo.open { opacity: 1; }
@@ -272,6 +296,7 @@
                         HiddenTabs: CustomTabsConfig.orderLists.tabs.hidden.slice(),
                         HiddenHeaderIcons: CustomTabsConfig.orderLists.icons.hidden.slice(),
                         UserMenuHeaderIcons: CustomTabsConfig.orderLists.icons.userMenu.slice(),
+                        UserMenuOrder: CustomTabsConfig.orderLists.menu.order.slice(),
                         HiddenDrawerTabs: CustomTabsConfig.orderLists.tabs.drawerHidden.slice(),
                         TabOverrides: Object.keys(CustomTabsConfig.tabOverrides).map(function (key) {
                             const o = CustomTabsConfig.tabOverrides[key];
@@ -327,6 +352,7 @@
                             CustomTabsConfig.orderLists.tabs.hidden = (config.HiddenTabs || []).map(function (k) { return String(k).toLowerCase(); });
                             CustomTabsConfig.orderLists.icons.hidden = (config.HiddenHeaderIcons || []).map(function (k) { return String(k).toLowerCase(); });
                             CustomTabsConfig.orderLists.icons.userMenu = (config.UserMenuHeaderIcons || []).map(function (k) { return String(k).toLowerCase(); });
+                            CustomTabsConfig.orderLists.menu.order = (config.UserMenuOrder || []).map(function (k) { return String(k).toLowerCase(); });
                             CustomTabsConfig.orderLists.tabs.drawerHidden = (config.HiddenDrawerTabs || []).map(function (k) { return String(k).toLowerCase(); });
                             CustomTabsConfig.tabOverrides = {};
                             (config.TabOverrides || []).forEach(function (o) {
@@ -492,6 +518,16 @@
                         }
                     });
                 },
+                // Hidden sections stay in the page, so Save still covers them all
+                showSection: function (name) {
+                    const page = document.querySelector('#customTabsConfigurationPage');
+                    page.querySelectorAll('[data-section]').forEach(function (section) {
+                        section.hidden = section.getAttribute('data-section') !== name;
+                    });
+                    page.querySelectorAll('[data-show-section]').forEach(function (button) {
+                        button.setAttribute('aria-pressed', String(button.getAttribute('data-show-section') === name));
+                    });
+                },
                 init: function () {
                     const page = document.querySelector('#customTabsConfigurationPage');
                     if (page && !page.dataset.infoWatched) {
@@ -508,6 +544,10 @@
                         return;
                     }
                     CustomTabsConfig.listenersAdded = true;
+                    page.querySelectorAll('[data-show-section]').forEach((button) => {
+                        button.addEventListener('click', () => CustomTabsConfig.showSection(button.getAttribute('data-show-section')));
+                    });
+                    CustomTabsConfig.showSection('tabs');
                     CustomTabsConfig.btnAddCustomTab.addEventListener("click", CustomTabsConfig.addCustomTabNew);
                     CustomTabsConfig.btnSave.addEventListener("click", CustomTabsConfig.saveConfig);
                     document.querySelector("#btnExpandAll").addEventListener("click", () => CustomTabsConfig.setAllCollapsed(false));
@@ -675,6 +715,7 @@
                                 if (event.target.checked && at === -1) list.push(key);
                                 if (!event.target.checked && at !== -1) list.splice(at, 1);
                                 CustomTabsConfig.renderOrder('icons');
+                                CustomTabsConfig.renderOrder('menu');
                                 return;
                             }
                             if (event.target.classList.contains('customTabSwitchInput')) {
@@ -712,6 +753,7 @@
                                 const card = Array.from(document.querySelectorAll("[data-id=tab-config]"))
                                     .find(function (c) { return c.dataset.tabId === editCard.getAttribute('data-edit-card'); });
                                 if (card) {
+                                    CustomTabsConfig.showSection('tabs');
                                     CustomTabsConfig.setCollapsed(card, false);
                                     card.scrollIntoView({ behavior: 'smooth', block: 'start' });
                                 }
@@ -732,7 +774,8 @@
                 // label in the header, and "custom:<id>" for custom tabs.
                 orderLists: {
                     tabs: { element: '#tabOrderList', order: [], hidden: [], drawerHidden: [], expanded: [], entries: function () { return CustomTabsConfig.tabOrderEntries(); } },
-                    icons: { element: '#headerIconOrderList', order: [], hidden: [], userMenu: [], entries: function () { return CustomTabsConfig.headerIconEntries(); } }
+                    icons: { element: '#headerIconOrderList', order: [], hidden: [], userMenu: [], entries: function () { return CustomTabsConfig.headerIconEntries(); } },
+                    menu: { element: '#userMenuOrderList', order: [], hidden: [], entries: function () { return CustomTabsConfig.userMenuEntries(); } }
                 },
                 stockNames: ['Home', 'Favorites'],
                 newId: function () {
@@ -804,6 +847,28 @@
                     document.querySelector('[data-id=headerIconsHint]').style.display = stock.length ? 'none' : '';
                     return CustomTabsConfig.customEntries(true).concat(stock);
                 },
+                // Default order: header icons moved there, then custom tabs, each
+                // in their header order (as in userMenuTabs in addCustomTabs.js)
+                userMenuEntries: function () {
+                    const icons = CustomTabsConfig.orderLists.icons;
+                    const headerOrder = CustomTabsConfig.orderLists.tabs.order.concat(icons.order);
+                    const place = function (entry) {
+                        const at = headerOrder.indexOf(entry.key);
+                        return at === -1 ? headerOrder.length : at;
+                    };
+                    const byPlace = function (a, b) { return place(a) - place(b); };
+                    const names = {};
+                    CustomTabsConfig.seenHeaderIcons().map(CustomTabsConfig.stockEntry)
+                        .forEach(function (entry) { names[entry.key] = entry; });
+                    // Listed even when this browser hasn't seen the icon, so
+                    // saving from here keeps its place
+                    const stock = icons.userMenu
+                        .filter(function (key) { return icons.hidden.indexOf(key) === -1; })
+                        .map(function (key) { return names[key] || CustomTabsConfig.stockEntry(key.replace(/^stock:/, '')); });
+                    const tabs = CustomTabsConfig.customEntries(false).concat(CustomTabsConfig.customEntries(true))
+                        .filter(function (entry) { return entry.inUserMenu; });
+                    return stock.sort(byPlace).concat(tabs.sort(byPlace));
+                },
                 loading: false,
                 renderOrderList: function () {
                     if (CustomTabsConfig.loading) {
@@ -811,6 +876,7 @@
                     }
                     CustomTabsConfig.renderOrder('tabs');
                     CustomTabsConfig.renderOrder('icons');
+                    CustomTabsConfig.renderOrder('menu');
                 },
                 // Keeps the saved order for entries that still exist and puts
                 // anything new at the end, then redraws the numbered list
@@ -892,7 +958,11 @@
                         down.textContent = '\u2193';
                         down.disabled = i === ordered.length - 1;
 
-                        row.append(CustomTabsConfig.visibilitySwitch(entry.name, shown), number, name, kind, up, down);
+                        row.append(number, name, kind, up, down);
+                        // The user menu list only orders; what is in it is ticked elsewhere
+                        if (listName !== 'menu') {
+                            row.prepend(CustomTabsConfig.visibilitySwitch(entry.name, shown));
+                        }
 
                         // Jellyfin's (and other plugins') icons can move to the user menu
                         if (listName === 'icons' && !entry.custom) {
@@ -932,6 +1002,12 @@
                     // The user menu can't be moved (it is always kept at the
                     // right end of the header), so it is shown as a fixed last
                     // row for reference and isn't part of the saved order
+                    if (listName === 'menu') {
+                        const own = CustomTabsConfig.pinnedRow(ordered.length + 1, 'Jellyfin\'s own items (Profile, Settings and so on)',
+                            ordered.length ? 'Always come after these' : 'Nothing added to the user menu yet');
+                        own.querySelector('.customTabSwitchSpacer').remove();
+                        list.appendChild(own);
+                    }
                     if (listName === 'icons') {
                         list.appendChild(CustomTabsConfig.pinnedRow(ordered.length + 1, 'User menu (profile picture)',
                             'Always stays at the right end of the header'));
@@ -956,6 +1032,9 @@
                     if (o && o.HideTitle) notes.push('no text');
                     if (o && o.HideIcon) notes.push('no icon');
                     else if (o && (o.Icon || o.ImageUrl)) notes.push(o.ImageUrl && o.TintImage ? 'new icon, theme colour' : 'new icon');
+                    if (listName === 'menu') {
+                        return text + (shown ? '' : ' (disabled)');
+                    }
                     if (!shown) notes.push(entry.custom ? 'disabled' : 'hidden in header');
                     else if (listName === 'icons' && !entry.custom && CustomTabsConfig.orderLists.icons.userMenu.indexOf(entry.key) !== -1) notes.push('in user menu');
                     if (entry.custom && shown && entry.inUserMenu) notes.push('in user menu');
@@ -975,7 +1054,7 @@
                         li.appendChild(CustomTabsConfig.userMenuToggle(key, entry.inUserMenu));
                         const note = document.createElement('div');
                         note.className = 'fieldDescription';
-                        note.textContent = 'This is a custom tab. Its text, icon and content are set in its card in the Tabs section below.';
+                        note.textContent = 'This is a custom tab. Its text, icon and content are set in its card under My tabs.';
                         const open = document.createElement('button');
                         open.type = 'button';
                         open.className = 'emby-button raised';
@@ -1234,6 +1313,9 @@
                         hidden.push(key);
                     }
                     CustomTabsConfig.renderOrder(listName);
+                    if (listName === 'icons') {
+                        CustomTabsConfig.renderOrder('menu');
+                    }
                 },
                 pinnedRow: function (position, title, note) {
                     const row = document.createElement('li');

@@ -29,6 +29,7 @@ namespace Jellyfin.Plugin.CustomTabs.Controller
                 HiddenTabs = config.HiddenTabs,
                 HiddenHeaderIcons = config.HiddenHeaderIcons,
                 UserMenuHeaderIcons = config.UserMenuHeaderIcons,
+                UserMenuOrder = config.UserMenuOrder,
                 HiddenDrawerTabs = config.HiddenDrawerTabs,
                 TabOverrides = config.TabOverrides,
                 ShowSettingsLink = config.ShowSettingsLink,

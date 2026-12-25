@@ -16,6 +16,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
         tabOverrides: {},
         hiddenHeaderIcons: [],
         userMenuHeaderIcons: [],
+        userMenuOrder: [],
         modernObserver: null,
         modernPending: false,
         modernMutating: false,
@@ -1038,6 +1039,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const hiddenIcons = order.HiddenHeaderIcons || order.hiddenHeaderIcons;
             this.hiddenTabs = Array.isArray(hiddenTabs) ? hiddenTabs.map((k) => String(k).toLowerCase()) : [];
             this.hiddenHeaderIcons = Array.isArray(hiddenIcons) ? hiddenIcons.map((k) => String(k).toLowerCase()) : [];
+            const menuOrder = order.UserMenuOrder || order.userMenuOrder;
+            this.userMenuOrder = Array.isArray(menuOrder) ? menuOrder.map((k) => String(k).toLowerCase()) : [];
             const menuIcons = order.UserMenuHeaderIcons || order.userMenuHeaderIcons;
             this.userMenuHeaderIcons = Array.isArray(menuIcons) ? menuIcons.map((k) => String(k).toLowerCase()) : [];
             const hiddenDrawer = order.HiddenDrawerTabs || order.hiddenDrawerTabs;
@@ -1103,6 +1106,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
             this.ensureUserMenuIcons();
             this.ensureUserMenuTabs();
+            this.arrangeUserMenu();
 
             if (this.showSettingsLink === false || !this.isAuthenticated()) {
                 document.querySelectorAll('.customTabsSettingsLink').forEach((el) => el.remove());
@@ -1155,8 +1159,13 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
 
             const existing = Array.from(menu.querySelectorAll('.customTabsUserMenuIcon'));
-            const wanted = buttons.map((button) => ({ button, label: this.nativeButtonLabel(button) || '' }))
-                .filter((entry) => entry.label);
+            const wanted = buttons.map((button) => ({
+                button,
+                label: this.nativeButtonLabel(button) || '',
+                rank: this.userMenuRank(this.headerIconKeys(button))
+            }))
+                .filter((entry) => entry.label)
+                .sort((a, b) => a.rank - b.rank);
             const current = existing.map((el) => el.getAttribute('data-label'));
             if (current.length === wanted.length && current.every((label, i) => label === wanted[i].label)) {
                 return;
@@ -1181,6 +1190,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 item.setAttribute('role', 'menuitem');
                 item.setAttribute('tabindex', '-1');
                 item.setAttribute('data-label', entry.label);
+                item.__ctMenuRank = entry.rank;
 
                 const iconBox = item.querySelector('.MuiListItemIcon-root');
                 if (iconBox) {
@@ -1229,8 +1239,40 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
         },
 
-        // Custom tabs with ShowInUserMenu, in the order set on the settings
-        // page: tab order first, then header icon order
+        // Place in the saved user menu order of an item with any of these
+        // keys; items it doesn't mention come after the ones it does
+        userMenuRank: function(keys) {
+            const order = this.userMenuOrder || [];
+            const places = keys.map((key) => order.indexOf(String(key).toLowerCase())).filter((at) => at !== -1);
+            return places.length ? Math.min(...places) : order.length;
+        },
+
+        // Puts the header icons and tabs in the user menu in one shared
+        // order, at the top. Both are already sorted among themselves, so
+        // this only interleaves them (icons first where neither is listed).
+        arrangeUserMenu: function() {
+            const menu = document.getElementById('app-user-menu');
+            const ours = menu ? Array.from(menu.querySelectorAll('.customTabsUserMenuIcon, .customTabsUserMenuTab'))
+                .filter((el) => el.__ctMenuRank !== undefined) : [];
+            if (ours.length < 2) {
+                return;
+            }
+
+            const isTab = (el) => (el.__ctUserMenuTab !== undefined ? 1 : 0);
+            const sorted = ours.slice().sort((a, b) => a.__ctMenuRank - b.__ctMenuRank || isTab(a) - isTab(b));
+            if (sorted.every((el, i) => el === ours[i])) {
+                return;
+            }
+
+            const list = ours[0].parentElement;
+            const marker = document.createComment('');
+            list.insertBefore(marker, ours[0]);
+            sorted.forEach((el) => list.insertBefore(el, marker));
+            marker.remove();
+        },
+
+        // Custom tabs with ShowInUserMenu, in the user menu order; ones it
+        // doesn't mention follow the tab order, then the header icon order
         userMenuTabs: function() {
             const order = (this.tabOrder || []).concat(this.headerIconOrder || []).map((key) => String(key).toLowerCase());
             const rank = (config) => {
@@ -1238,13 +1280,12 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 return at === -1 ? order.length : at;
             };
             return (this.configs || [])
-                .map((config, index) => ({ config, index }))
+                .map((config, index) => ({ config, index, menuRank: this.userMenuRank(config.Id ? [`custom:${config.Id}`] : []) }))
                 .filter((entry) => entry.config.ShowInUserMenu)
-                .sort((a, b) => rank(a.config) - rank(b.config) || a.index - b.index);
+                .sort((a, b) => a.menuRank - b.menuRank || rank(a.config) - rank(b.config) || a.index - b.index);
         },
 
-        // One user menu item per such tab, below the header icons moved there
-        // and above Jellyfin's own items
+        // One user menu item per such tab, above Jellyfin's own items
         ensureUserMenuTabs: function() {
             const menu = document.getElementById('app-user-menu');
             if (!menu) {
@@ -1272,9 +1313,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const list = template.parentElement;
             const icons = Array.from(list.children).filter((el) => el.classList.contains('customTabsUserMenuIcon'));
             const before = icons.length ? icons[icons.length - 1].nextSibling : list.firstChild;
-            wanted.forEach(({ config, index }) => {
+            wanted.forEach(({ config, index, menuRank }) => {
                 const item = template.cloneNode(true);
                 item.__ctUserMenuTab = index;
+                item.__ctMenuRank = menuRank;
                 item.classList.add('customTabsUserMenuTab');
                 item.classList.remove('Mui-focusVisible', 'Mui-selected');
                 item.removeAttribute('id');

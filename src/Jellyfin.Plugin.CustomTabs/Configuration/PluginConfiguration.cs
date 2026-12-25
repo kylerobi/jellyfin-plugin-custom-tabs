@@ -50,6 +50,11 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
         // menu item clicks it, so its own popup still opens.
         public string[] UserMenuHeaderIcons { get; set; } = Array.Empty<string>();
 
+        // Order of the items this plugin adds to the user menu: custom tabs
+        // with ShowInUserMenu and UserMenuHeaderIcons, same key format as
+        // TabOrder. Empty: icons first, then tabs in their header order.
+        public string[] UserMenuOrder { get; set; } = Array.Empty<string>();
+
         // Adds a "Custom Tabs" link to this settings page in the user menu
         // and the Settings page, for admins only
         public bool ShowSettingsLink { get; set; } = true;
