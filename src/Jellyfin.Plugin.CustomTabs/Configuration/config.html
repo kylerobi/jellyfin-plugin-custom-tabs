@@ -51,7 +51,7 @@
             </div>
             <div class="customTabOrderSection" data-section="menu">
                 <h2 class="sectionTitle">User menu order</h2>
-                <div class="fieldDescription">Number the entries you have put in the user menu (the menu that opens from the profile picture): tabs with Show in the user menu ticked, and header icons with In user menu ticked. Jellyfin's own items always come after them. Applies to the newer header layout.</div>
+                <div class="fieldDescription">Number the entries you have put in the user menu (the menu that opens from the profile picture): tabs with Show in the user menu ticked, and header icons with In user menu ticked. They come below Jellyfin's own items. Applies to the newer header layout.</div>
                 <ol id="userMenuOrderList" class="customTabOrderList" data-list="menu"></ol>
             </div>
             <div class="customTabOrderSection" data-section="general">
@@ -917,6 +917,15 @@
 
                     const list = document.querySelector(state.element);
                     list.innerHTML = '';
+                    if (listName === 'menu') {
+                        const own = CustomTabsConfig.pinnedRow(0, 'Jellyfin\'s own items (Profile, Settings and so on)',
+                            ordered.length ? 'Always come first' : 'Nothing added to the user menu yet');
+                        own.querySelector('.customTabSwitchSpacer').remove();
+                        const ownNumber = own.querySelector('.customTabOrderNumber');
+                        ownNumber.value = '';
+                        ownNumber.setAttribute('aria-label', 'Jellyfin\'s own items always come first');
+                        list.appendChild(own);
+                    }
                     ordered.forEach(function (key, i) {
                         const entry = byKey[key];
                         // Custom tabs are shown when enabled; Jellyfin's own
@@ -1002,12 +1011,6 @@
                     // The user menu can't be moved (it is always kept at the
                     // right end of the header), so it is shown as a fixed last
                     // row for reference and isn't part of the saved order
-                    if (listName === 'menu') {
-                        const own = CustomTabsConfig.pinnedRow(ordered.length + 1, 'Jellyfin\'s own items (Profile, Settings and so on)',
-                            ordered.length ? 'Always come after these' : 'Nothing added to the user menu yet');
-                        own.querySelector('.customTabSwitchSpacer').remove();
-                        list.appendChild(own);
-                    }
                     if (listName === 'icons') {
                         list.appendChild(CustomTabsConfig.pinnedRow(ordered.length + 1, 'User menu (profile picture)',
                             'Always stays at the right end of the header'));

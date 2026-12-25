@@ -103,7 +103,7 @@ The **Tab order** list numbers every tab in the header, Jellyfin's own (Home, Fa
 
 The **Header icon order** list does the same for the icon buttons on the right of the header: Jellyfin's own (search, cast and so on), icons added by other plugins, and tabs set to *Header icons (right)*. The server can't know which icons a header has, so the plugin notes the ones it sees in your browser's storage. Open the Jellyfin home page once in the same browser and they appear in this list. Icons are matched by their name (tooltip), or failing that by their element id or the Material icon they show; icons with none of these, such as some user avatars, stay at the end. Once an order is saved, icons that another plugin keeps in its own wrapper are moved in with Jellyfin's icons so they can be ordered one by one. This list works in both header layouts. On narrow screens (up to 1100px wide), the icon row scrolls sideways when it doesn't fit, so every icon stays reachable while the menu button and the profile picture (user menu) stay put at either end. The user menu always stays at the right end, so it isn't part of this list.
 
-The **User menu order** list orders the entries you have put in the user menu (the profile picture): tabs with *Show in the user menu* ticked and header icons with *In user menu* ticked, in one list. Jellyfin's own items always come after them. Newer header layout only.
+The **User menu order** list orders the entries you have put in the user menu (the profile picture): tabs with *Show in the user menu* ticked and header icons with *In user menu* ticked, in one list. They come below Jellyfin's own items, after a divider. Newer header layout only.
 
 Each tab can show an icon or an image alongside, or instead of, its text:
 
@@ -111,7 +111,7 @@ Each tab can show an icon or an image alongside, or instead of, its text:
 - **Image URL**: any image URL, such as a service's logo. If both are set, the image is used.
 - **Upload image**: pick an image file from your computer instead of typing a URL. PNG, JPEG, GIF, WebP, SVG and ICO files up to 2 MB are supported. SVGs are served with a sandboxing Content-Security-Policy, so any scripts in them cannot run. The file is stored on the Jellyfin server in the plugin configurations folder, so it survives plugin updates, and it is deleted once no tab uses it and the settings are saved. Uploaded images are served without login so that browsers can display them, under a random, unguessable file name.
 - **Placement**: *Tab bar (left)* adds a normal tab. *Header icons (right)* adds a button next to search and the user menu instead, showing the icon or image with the title as its tooltip. Clicking it opens the tab's content just like a normal tab.
-- **Show in the user menu**: also lists the tab in the menu that opens from the profile picture (newer header layout), above Jellyfin's own items. It works with either placement. Untick **Show in the header** as well to have the tab only in the user menu. Off by default.
+- **Show in the user menu**: also lists the tab in the menu that opens from the profile picture (newer header layout), below Jellyfin's own items. It works with either placement. Untick **Show in the header** as well to have the tab only in the user menu. Off by default.
 - **Hide text**: shows only the icon or image. The title is still used as the tooltip and the screen reader label. This option is ignored when no icon or image is set, so a tab is never blank. The mobile side menu always keeps the text.
 
 ### Link to the settings

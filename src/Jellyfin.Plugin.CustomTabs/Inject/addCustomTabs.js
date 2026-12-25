@@ -1147,7 +1147,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
         },
 
         // Header icons moved to the user menu (UserMenuHeaderIcons): one
-        // menu item each, at the top of the menu, that closes the menu and
+        // menu item each, below Jellyfin's own items, that closes the menu and
         // clicks the original button, which stays in the header out of sight
         ensureUserMenuIcons: function() {
             const menu = document.getElementById('app-user-menu');
@@ -1180,7 +1180,6 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 return;
             }
 
-            let after = null;
             wanted.forEach((entry) => {
                 const item = template.cloneNode(true);
                 item.classList.add('customTabsUserMenuIcon');
@@ -1233,9 +1232,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     }, 50);
                 });
 
-                const list = template.parentElement;
-                list.insertBefore(item, after ? after.nextSibling : list.firstChild);
-                after = item;
+                // arrangeUserMenu puts it in its place
+                template.parentElement.appendChild(item);
             });
         },
 
@@ -1248,27 +1246,46 @@ if (typeof window.customTabsPlugin == 'undefined') {
         },
 
         // Puts the header icons and tabs in the user menu in one shared
-        // order, at the top. Both are already sorted among themselves, so
-        // this only interleaves them (icons first where neither is listed).
+        // order, below Jellyfin's own items and a divider. Both are already
+        // sorted among themselves, so this only interleaves them (icons
+        // first where neither is listed).
         arrangeUserMenu: function() {
             const menu = document.getElementById('app-user-menu');
-            const ours = menu ? Array.from(menu.querySelectorAll('.customTabsUserMenuIcon, .customTabsUserMenuTab'))
-                .filter((el) => el.__ctMenuRank !== undefined) : [];
-            if (ours.length < 2) {
+            if (!menu) {
                 return;
+            }
+
+            const ours = Array.from(menu.querySelectorAll('.customTabsUserMenuIcon, .customTabsUserMenuTab'))
+                .filter((el) => el.__ctMenuRank !== undefined);
+            let divider = menu.querySelector('.customTabsUserMenuDivider');
+            if (!ours.length) {
+                if (divider) {
+                    divider.remove();
+                }
+                return;
+            }
+
+            if (!divider) {
+                const template = menu.querySelector('.MuiDivider-root');
+                if (template) {
+                    divider = template.cloneNode(true);
+                    divider.classList.add('customTabsUserMenuDivider');
+                }
             }
 
             const isTab = (el) => (el.__ctUserMenuTab !== undefined ? 1 : 0);
-            const sorted = ours.slice().sort((a, b) => a.__ctMenuRank - b.__ctMenuRank || isTab(a) - isTab(b));
-            if (sorted.every((el, i) => el === ours[i])) {
-                return;
+            const desired = ours.slice().sort((a, b) => a.__ctMenuRank - b.__ctMenuRank || isTab(a) - isTab(b));
+            if (divider) {
+                desired.unshift(divider);
             }
 
+            // Only checks that they sit together in this order, not that they
+            // are last: another plugin may add its own items after them
+            if (desired.every((el, i) => el.isConnected && (i === 0 || desired[i - 1].nextSibling === el))) {
+                return;
+            }
             const list = ours[0].parentElement;
-            const marker = document.createComment('');
-            list.insertBefore(marker, ours[0]);
-            sorted.forEach((el) => list.insertBefore(el, marker));
-            marker.remove();
+            desired.forEach((el) => list.appendChild(el));
         },
 
         // Custom tabs with ShowInUserMenu, in the user menu order; ones it
@@ -1285,7 +1302,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 .sort((a, b) => a.menuRank - b.menuRank || rank(a.config) - rank(b.config) || a.index - b.index);
         },
 
-        // One user menu item per such tab, above Jellyfin's own items
+        // One user menu item per such tab, below Jellyfin's own items
         ensureUserMenuTabs: function() {
             const menu = document.getElementById('app-user-menu');
             if (!menu) {
@@ -1311,8 +1328,6 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
             this.ensureIconStyles();
             const list = template.parentElement;
-            const icons = Array.from(list.children).filter((el) => el.classList.contains('customTabsUserMenuIcon'));
-            const before = icons.length ? icons[icons.length - 1].nextSibling : list.firstChild;
             wanted.forEach(({ config, index, menuRank }) => {
                 const item = template.cloneNode(true);
                 item.__ctUserMenuTab = index;
@@ -1343,7 +1358,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     }
                 });
 
-                list.insertBefore(item, before);
+                // arrangeUserMenu puts it in its place
+                list.appendChild(item);
             });
         },
 
