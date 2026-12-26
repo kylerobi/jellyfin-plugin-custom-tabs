@@ -1178,8 +1178,12 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // it again, or a wide and a narrow copy): one menu item each
                 .filter((entry) => entry.label && !seenLabels.has(entry.label.toLowerCase()) && seenLabels.add(entry.label.toLowerCase()))
                 .sort((a, b) => a.rank - b.rank);
-            const current = existing.map((el) => el.getAttribute('data-label'));
-            if (current.length === wanted.length && current.every((label, i) => label === wanted[i].label)) {
+            // Whatever order they are in: that is up to arrangeUserMenu or
+            // ensureUserMenuLayout. Comparing it here too rebuilt the items on
+            // every pass once the layout had moved them, so no click landed.
+            const current = existing.map((el) => el.getAttribute('data-label')).sort();
+            const labels = wanted.map((entry) => entry.label).sort();
+            if (current.length === labels.length && current.every((label, i) => label === labels[i])) {
                 return;
             }
             existing.forEach((el) => el.remove());
@@ -1327,7 +1331,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 .filter((el) => el.__ctUserMenuTab !== undefined);
             const wanted = this.isAuthenticated() ? this.userMenuTabs() : [];
             if (existing.length === wanted.length
-                && existing.every((el, i) => el.__ctUserMenuTab === wanted[i].index)) {
+                && wanted.every((entry) => existing.some((el) => el.__ctUserMenuTab === entry.index))) {
                 return;
             }
             existing.forEach((el) => el.remove());
@@ -1506,6 +1510,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
             this.ensureIconStyles();
             const settings = this.userMenu || {};
+            if (settings.Enabled && this.userMenuPaused()) {
+                return;
+            }
             const isAdmin = !!list.querySelector('a[href$="/dashboard"]');
             const items = {};
             (settings.Items || []).forEach((i) => { items[i.Key] = i; });
@@ -1628,8 +1635,36 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const current = Array.from(list.children);
             const same = current.length === desired.length && current.every((el, i) => el === desired[i]);
             if (!same) {
-                desired.forEach((el) => list.appendChild(el));
+                this.noteUserMenuChange();
+                // Move only what is out of place
+                desired.forEach((el, i) => {
+                    if (list.children[i] !== el) {
+                        list.insertBefore(el, list.children[i] || null);
+                    }
+                });
             }
+        },
+
+        // Another plugin may insist on its own place or name for an entry.
+        // Answering each of its changes with ours would go on forever and
+        // swallow clicks, so after many changes in a short time the menu is
+        // left alone for a while.
+        userMenuChanges: [],
+        userMenuPausedUntil: 0,
+
+        noteUserMenuChange: function() {
+            const now = Date.now();
+            this.userMenuChanges = this.userMenuChanges.filter((at) => now - at < 2000);
+            this.userMenuChanges.push(now);
+            if (this.userMenuChanges.length > 20) {
+                this.userMenuChanges = [];
+                this.userMenuPausedUntil = now + 60000;
+                console.warn('CustomTabs: something else keeps changing the user menu, leaving it alone for a minute');
+            }
+        },
+
+        userMenuPaused: function() {
+            return Date.now() < this.userMenuPausedUntil;
         },
 
         // Entries seen in the same group as the Dashboard link (the
@@ -1672,6 +1707,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             if (o.Title) {
                 const target = el.querySelector('.MuiListItemText-root .MuiTypography-root') || el.querySelector('.MuiListItemText-root');
                 if (target && target.textContent !== o.Title) {
+                    this.noteUserMenuChange();
                     target.textContent = o.Title;
                 }
                 el.dataset.ctMenuTitle = o.Title;
