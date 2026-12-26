@@ -2508,6 +2508,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // them: Jellyfin adds tabs next to it, and failed (blanking the
                 // page) while it was moved in with the icons
                 + '.MuiToolbar-root>.MuiStack-root>[aria-controls="user-view-overflow-menu"]{order:99;}'
+                // Breadcrumbs sharing the header's row: centred, and cut short
+                // rather than pushing the icons out
+                + '.MuiToolbar-root>.customTabsInlineTrail{flex:0 1000 auto;width:auto !important;min-width:0;align-self:center;}'
+                + '.customTabsInlineTrail .kefinTweaks-breadcrumbs{display:block;padding:0 12px !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
                 // On narrow screens the header icons scroll sideways instead of
                 // running off the edge. The group is right-aligned with an auto
                 // margin rather than justify-content, so that when it overflows
@@ -3475,7 +3479,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // menu must stay above, so the end of the toolbar is not enough.
             const shown = (el) => el !== top && el.tagName !== 'STYLE' && el.tagName !== 'SCRIPT'
                 && el.getClientRects().length > 0;
-            const others = Array.from(row.children).filter(shown);
+            this.placeBreadcrumbs(row, top);
+            const others = Array.from(row.children).filter((el) => shown(el) && !el.matches(this.breadcrumbSelector));
             const menuButton = others.find((el) => this.isHeaderMenuButton(el));
             const reference = menuButton || others[0];
             if (reference) {
@@ -3497,6 +3502,38 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
             top.classList.add('customTabsPinnedRight');
             this.mirrorHeaderInset(row, userMenu);
+        },
+
+        breadcrumbSelector: '.kefinTweaks-breadcrumbs-wrapper',
+
+        // KefinTweaks adds its breadcrumbs at the very end of the header,
+        // where they wrap onto a second row. When a theme keeps the header on
+        // one row they end up beside the user menu instead. Between the icons and the user menu they'd be
+        // taken for the icon row by plugins that look for it there (Jellyfin
+        // Enhanced), so on a single row they go right after the tabs.
+        placeBreadcrumbs: function(row, userItem) {
+            const trail = row.querySelector(':scope > ' + this.breadcrumbSelector);
+            if (!trail || !trail.getClientRects().length) {
+                return;
+            }
+            const bar = this.getModernBar();
+            const first = Array.from(row.children).find((el) => el !== trail && el !== userItem && el.getClientRects().length > 0);
+            if (!first) {
+                return;
+            }
+            const line = first.getBoundingClientRect();
+            const onTopRow = (el) => {
+                const box = el.getBoundingClientRect();
+                return box.top < line.bottom && box.bottom > line.top;
+            };
+            const start = bar && bar.parentElement === row ? bar : first;
+            const oneRow = getComputedStyle(row).flexWrap === 'nowrap' || (onTopRow(trail) && onTopRow(userItem));
+            if (oneRow && trail.previousElementSibling !== start) {
+                start.after(trail);
+            } else if (!oneRow && trail !== row.lastElementChild) {
+                row.appendChild(trail);
+            }
+            trail.classList.toggle('customTabsInlineTrail', oneRow);
         },
 
         // Jellyfin pads the home header's sides by 3.3% of the window, but
