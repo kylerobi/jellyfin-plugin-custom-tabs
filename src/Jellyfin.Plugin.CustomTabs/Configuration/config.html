@@ -352,7 +352,12 @@
                     });
 
                     window.ApiClient.updatePluginConfiguration(CustomTabsConfig.pluginId, config)
-                        .then(Dashboard.processPluginConfigurationUpdateResult)
+                        .then(function (result) {
+                            Dashboard.processPluginConfigurationUpdateResult(result);
+                            if (window.customTabsPlugin && window.customTabsPlugin.settingsSaved) {
+                                return window.customTabsPlugin.settingsSaved();
+                            }
+                        })
                         .catch(function (error) {
                             console.error(error);
                         })

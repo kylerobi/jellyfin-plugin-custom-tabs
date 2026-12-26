@@ -467,7 +467,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
             const run = () => {
                 window.clearTimeout(this.leftMoreTimer);
-                this.leftMoreTimer = window.setTimeout(() => this.layoutLeftMore(), 250);
+                this.leftMoreTimer = window.setTimeout(() => this.layoutLeftMore(), 60);
             };
             this.scheduleLeftMore = run;
             window.addEventListener('resize', run);
@@ -559,6 +559,52 @@ if (typeof window.customTabsPlugin == 'undefined') {
             document.querySelectorAll('.customTabsMoreGone').forEach((el) => el.classList.remove('customTabsMoreGone'));
         },
 
+        // A tab for the bar made from a row of the More menu
+        buildPromotedTab: function(template, row, label) {
+            const clone = template.cloneNode(true);
+            // The copied tab's name and state aren't this one's
+            delete clone.dataset.ctLabel;
+            delete clone.dataset.ctTitled;
+            ['title', 'aria-label'].forEach((name) => clone.removeAttribute(name));
+            [clone].concat(Array.from(clone.querySelectorAll('.customTabsHidden, .customTabsIconOnly')))
+                .forEach((el) => el.classList.remove('customTabsHidden', 'customTabsIconOnly'));
+            clone.removeAttribute('id');
+            clone.removeAttribute('aria-current');
+            clone.removeAttribute('tabindex');
+            clone.classList.add('customTabsPromoted');
+            clone.classList.remove('customTabsActiveTab', 'Mui-focusVisible');
+            clone.setAttribute('href', row.getAttribute('href') || '#');
+            if (row.getAttribute('target')) {
+                clone.setAttribute('target', row.getAttribute('target'));
+                clone.setAttribute('rel', row.getAttribute('rel') || 'noopener noreferrer');
+            } else {
+                clone.removeAttribute('target');
+                clone.removeAttribute('rel');
+            }
+            this.markPromotedTab(clone, row);
+
+            const iconBox = clone.querySelector('.MuiButton-startIcon');
+            const rowIcon = row.querySelector('.MuiListItemIcon-root');
+            if (iconBox) {
+                iconBox.replaceChildren(...(rowIcon ? Array.from(rowIcon.childNodes).map((n) => n.cloneNode(true)) : []));
+            }
+            const text = Array.from(clone.childNodes).find((n) => n.nodeType === 3 && n.textContent.trim());
+            if (text) {
+                text.textContent = label;
+            } else {
+                iconBox.after(document.createTextNode(label));
+            }
+            return clone;
+        },
+
+        markPromotedTab: function(clone, row) {
+            const selected = row.classList.contains('Mui-selected');
+            clone.classList.toggle('MuiButton-colorPrimary', selected);
+            clone.classList.toggle('MuiButton-colorInherit', !selected);
+        },
+
+        promotedWidths: {},
+
         layoutLeftMore: function() {
             this.updateAdminFlag();
             // Our own changes below must not start another layout
@@ -566,83 +612,99 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 this.leftMoreObserver.disconnect();
             }
             try {
-                this.resetLeftMore();
                 const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
                 const stack = toolbar && toolbar.querySelector(':scope > .MuiStack-root');
                 const more = toolbar && toolbar.querySelector('[aria-controls="user-view-overflow-menu"]');
                 const menu = document.getElementById('user-view-overflow-menu');
+                const rows = menu ? Array.from(menu.querySelectorAll('a[role="menuitem"]')) : [];
+                const template = stack && Array.from(stack.querySelectorAll('a.MuiButton-root:not(.customTabsPromoted)'))
+                    .find((el) => el.querySelector('.MuiButton-startIcon'));
                 if (stack && more) {
                     this.releaseLeftMore();
                 }
-                if (!stack || !more || !menu || window.innerWidth < 900
+                if (!stack || !more || !rows.length || !template || window.innerWidth < 900
                     || document.documentElement.hasAttribute('data-kt-skinned') || more.style.display === 'none') {
-                    return;
-                }
-                const rows = Array.from(menu.querySelectorAll('a[role="menuitem"]'));
-                const template = Array.from(stack.querySelectorAll('a.MuiButton-root')).find((el) => el.querySelector('.MuiButton-startIcon'));
-                if (!rows.length || !template) {
+                    this.resetLeftMore();
                     return;
                 }
 
+                // Tabs already brought into the bar stay as they are: taking
+                // them out and adding them again on every change in the header
+                // made them blink
+                const present = new Map();
+                stack.querySelectorAll('.customTabsPromoted').forEach((el) => {
+                    if (present.has(el.dataset.ctFrom)) {
+                        el.remove();
+                    } else {
+                        present.set(el.dataset.ctFrom, el);
+                    }
+                });
                 const limit = window.innerWidth / 2;
-                let promoted = 0;
-                for (let i = 0; i < rows.length; i++) {
-                    const row = rows[i];
+                const rightEdge = () => Math.max(0, ...Array.from(stack.children)
+                    .map((el) => (el.offsetWidth && el !== more ? el.getBoundingClientRect().right : 0)));
+                const fits = () => rightEdge() <= limit;
+                // Hides, renames and orders the new tab before it is painted
+                const settle = () => {
+                    if (this.configs) {
+                        this.arrangeTabs(stack, '[id^="customTabButton_"]');
+                    }
+                };
+                const wanted = new Set();
+                let full = false;
+                rows.forEach((row) => {
                     const label = ((row.querySelector('.MuiListItemText-root') || row).textContent || '').trim();
                     // Tabs switched off on the settings page stay off here too
-                    if ((this.hiddenTabs || []).indexOf(`stock:${this.normaliseLabel(label)}`) !== -1) {
-                        row.classList.add('customTabsPromotedRow');
-                        promoted++;
-                        continue;
+                    let inBar = (this.hiddenTabs || []).indexOf(`stock:${this.normaliseLabel(label)}`) !== -1;
+                    if (!inBar && !full) {
+                        const from = `${row.getAttribute('href') || '#'}|${label}`;
+                        let tab = present.get(from);
+                        // One that was too wide before isn't built again just to
+                        // find that out, unless there is more room now
+                        const width = this.promotedWidths[from];
+                        if (!tab && width && !present.size && rightEdge() + width > limit) {
+                            full = true;
+                            row.classList.remove('customTabsPromotedRow');
+                            return;
+                        }
+                        if (tab) {
+                            this.markPromotedTab(tab, row);
+                        } else {
+                            tab = this.buildPromotedTab(template, row, label);
+                            tab.dataset.ctFrom = from;
+                            stack.appendChild(tab);
+                            settle();
+                        }
+                        present.delete(from);
+                        if (fits()) {
+                            wanted.add(tab);
+                            inBar = true;
+                        } else {
+                            // Tabs further on that are still in the bar from
+                            // before may be what takes the room, so they go first
+                            stack.querySelectorAll('.customTabsPromoted').forEach((el) => {
+                                if (el !== tab && !wanted.has(el)) {
+                                    el.remove();
+                                }
+                            });
+                            present.clear();
+                            if (fits()) {
+                                wanted.add(tab);
+                                inBar = true;
+                            } else {
+                                this.promotedWidths[from] = tab.offsetWidth;
+                                tab.remove();
+                                full = true;
+                            }
+                        }
                     }
-                    const clone = template.cloneNode(true);
-                    // The copied tab's name and state aren't this one's
-                    delete clone.dataset.ctLabel;
-                    delete clone.dataset.ctTitled;
-                    ['title', 'aria-label'].forEach((name) => clone.removeAttribute(name));
-                    [clone].concat(Array.from(clone.querySelectorAll('.customTabsHidden, .customTabsIconOnly')))
-                        .forEach((el) => el.classList.remove('customTabsHidden', 'customTabsIconOnly'));
-                    clone.removeAttribute('id');
-                    clone.removeAttribute('aria-current');
-                    clone.removeAttribute('tabindex');
-                    clone.classList.add('customTabsPromoted');
-                    clone.classList.remove('customTabsActiveTab', 'Mui-focusVisible');
-                    clone.setAttribute('href', row.getAttribute('href') || '#');
-                    if (row.getAttribute('target')) {
-                        clone.setAttribute('target', row.getAttribute('target'));
-                        clone.setAttribute('rel', row.getAttribute('rel') || 'noopener noreferrer');
-                    } else {
-                        clone.removeAttribute('target');
-                        clone.removeAttribute('rel');
+                    row.classList.toggle('customTabsPromotedRow', inBar);
+                });
+                stack.querySelectorAll('.customTabsPromoted').forEach((el) => {
+                    if (!wanted.has(el)) {
+                        el.remove();
                     }
-                    const selected = row.classList.contains('Mui-selected');
-                    clone.classList.toggle('MuiButton-colorPrimary', selected);
-                    clone.classList.toggle('MuiButton-colorInherit', !selected);
-
-                    const iconBox = clone.querySelector('.MuiButton-startIcon');
-                    const rowIcon = row.querySelector('.MuiListItemIcon-root');
-                    if (iconBox) {
-                        iconBox.replaceChildren(...(rowIcon ? Array.from(rowIcon.childNodes).map((n) => n.cloneNode(true)) : []));
-                    }
-                    const text = Array.from(clone.childNodes).find((n) => n.nodeType === 3 && n.textContent.trim());
-                    if (text) {
-                        text.textContent = label;
-                    } else {
-                        iconBox.after(document.createTextNode(label));
-                    }
-
-                    stack.appendChild(clone);
-                    const right = clone.getBoundingClientRect().right;
-                    if (right > limit) {
-                        clone.remove();
-                        break;
-                    }
-                    row.classList.add('customTabsPromotedRow');
-                    promoted++;
-                }
-                if (promoted === rows.length) {
-                    more.classList.add('customTabsMoreGone');
-                }
+                });
+                more.classList.toggle('customTabsMoreGone', !full);
             } finally {
                 if (this.leftMoreObserver && this.leftMoreWatched) {
                     this.leftMoreObserver.observe(this.leftMoreWatched, { childList: true, subtree: true });
@@ -1039,17 +1101,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     });
                     window.sessionStorage.removeItem('customTabs.reloaded');
                 } else {
-                    // Changed on the settings page: save the new settings and
-                    // start over once, so the header shows them
-                    this.writeBoot(configs, order);
-                    try {
-                        if (window.sessionStorage.getItem('customTabs.reloaded') !== '1') {
-                            window.sessionStorage.setItem('customTabs.reloaded', '1');
-                            window.location.reload();
-                        }
-                    } catch (e) {
-                        // blocked storage: the new settings apply on the next load
-                    }
+                    this.applyChangedSettings(configs, order);
                 }
                 return this.configs;
             });
@@ -1070,6 +1122,49 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 return [];
             });
             return this.configPromise;
+        },
+
+        // The settings changed since this browser last saved them. The newer
+        // header and the dashboard take them over as they are; the classic tab
+        // bar is only built once, so there the page starts over (once).
+        applyChangedSettings: function(configs, order) {
+            this.writeBoot(configs, order);
+            if (!this.isModernLayout() && document.querySelector('.emby-tabs-slider [id^="customTabButton_"]')) {
+                try {
+                    if (window.sessionStorage.getItem('customTabs.reloaded') !== '1') {
+                        window.sessionStorage.setItem('customTabs.reloaded', '1');
+                        window.location.reload();
+                    }
+                } catch (e) {
+                    // blocked storage: the new settings apply on the next load
+                }
+                return;
+            }
+
+            const tabsChanged = JSON.stringify(this.stripContent(configs)) !== JSON.stringify(this.stripContent(this.configs));
+            if (tabsChanged) {
+                this.removeInjectedTabs();
+                document.querySelectorAll('.customTabsUserMenuTab').forEach((el) => {
+                    if (el.__ctUserMenuTab !== undefined) {
+                        el.remove();
+                    }
+                });
+            }
+            this.configs = configs;
+            this.configPromise = Promise.resolve(configs);
+            this.applyTabOrder(order);
+            if (configs.length && this.isModernLayout()) {
+                this.initModern();
+            }
+            this.ensureSettingsLinks();
+        },
+
+        // Called by the settings page after saving, so this browser has the
+        // new settings before the next page load
+        settingsSaved: function() {
+            return Promise.all([this.getJson('CustomTabs/Config'), this.getJson('CustomTabs/Order')])
+                .then(([configs, order]) => this.applyChangedSettings(configs || [], order))
+                .catch((error) => console.warn('CustomTabs: could not take over the saved settings', error));
         },
 
         // The header order set on the settings page; missing on older servers
@@ -1603,6 +1698,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 const key = el.dataset.ctCustomId ? 'custom:' + el.dataset.ctCustomId : this.menuEntryKey(el);
                 const o = items[key];
                 el.classList.toggle('customTabsMenuHidden', !!(o && o.Hidden));
+                if (!el.dataset.ctCustomId) {
+                    this.undoMenuEntryLook(el, o);
+                }
                 if (o) {
                     this.applyMenuEntryLook(el, o);
                 }
@@ -1752,6 +1850,22 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 this.menuParts[id] = part;
             }
             return part;
+        },
+
+        // Puts back the original name or icon once it isn't changed any more
+        undoMenuEntryLook: function(el, o) {
+            if (el.dataset.ctMenuTitle && !(o && o.Title)) {
+                const target = el.querySelector('.MuiListItemText-root .MuiTypography-root') || el.querySelector('.MuiListItemText-root');
+                if (target && el.dataset.ctMenuLabel) {
+                    target.textContent = el.dataset.ctMenuLabel;
+                }
+                delete el.dataset.ctMenuTitle;
+            }
+            const icon = el.querySelector('.customTabsMenuIcon');
+            if (icon && !(o && (o.Icon || o.ImageUrl))) {
+                Array.from(icon.parentElement.children).forEach((child) => child.classList.remove('customTabsHidden'));
+                icon.remove();
+            }
         },
 
         applyMenuEntryLook: function(el, o) {
@@ -2290,8 +2404,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // icons sit against the avatar (a wrapper with display:contents ignores
                 // margins, which is why the first real item can't do this)
                 + '.customTabsIconGroup::before{content:"";flex:0 0 0;margin-left:auto;}'
-                // the "More" dropdown holds tabs from the left, so it stays on their side
-                + '.customTabsIconGroup>[aria-controls="user-view-overflow-menu"]{order:-1;}'
+                // the "More" dropdown comes after every tab. It has to stay among
+                // them: Jellyfin adds tabs next to it, and failed (blanking the
+                // page) while it was moved in with the icons
+                + '.MuiToolbar-root>.MuiStack-root>[aria-controls="user-view-overflow-menu"]{order:99;}'
                 // On narrow screens the header icons scroll sideways instead of
                 // running off the edge. The group is right-aligned with an auto
                 // margin rather than justify-content, so that when it overflows
@@ -2691,6 +2807,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // can end up in there too (Jellyfin Enhanced's tray can)
             const isLeftControl = (el) => this.isHeaderMenuButton(el) || this.isHeaderBackButton(el)
                 || this.isUserMenuControl(el)
+                || el.getAttribute('aria-controls') === 'user-view-overflow-menu'
                 || this.isHomeLink(el) || (bar && bar.contains(el) && !this.isIconControl(el))
                 || (beforeBar(el) && this.isHeaderLogo(el));
             controls = allControls.filter((el) => !isLeftControl(el));
