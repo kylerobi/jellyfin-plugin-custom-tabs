@@ -1575,9 +1575,19 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 })
             }));
             // Entries no section lists go at the end of the last section
+            // (administrator-only ones go at the end of the section that holds
+            // the Dashboard link instead)
             const loose = entries.filter((el) => !used.has(el) && isShown(el));
-            layout[layout.length - 1].els.push(...loose);
-            loose.forEach((el) => used.add(el));
+            const adminKeys = this.adminMenuKeys();
+            const adminPart = layout.find((part) => part.section.Keys.some((k) => k === 'stock:dashboard' || adminKeys.indexOf(k) !== -1));
+            loose.forEach((el) => {
+                const href = el.getAttribute('href') || '';
+                const key = el.dataset.ctCustomId ? 'custom:' + el.dataset.ctCustomId : this.menuEntryKey(el);
+                const admin = adminKeys.indexOf(key) !== -1 || el.classList.contains('customTabsSettingsLink')
+                    || /\/(dashboard|metadata)(\?|$)|configurationpage/i.test(href);
+                (admin && adminPart ? adminPart : layout[layout.length - 1]).els.push(el);
+                used.add(el);
+            });
 
             const desired = [];
             let drawn = 0;
@@ -1619,6 +1629,18 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const same = current.length === desired.length && current.every((el, i) => el === desired[i]);
             if (!same) {
                 desired.forEach((el) => list.appendChild(el));
+            }
+        },
+
+        // Entries seen in the same group as the Dashboard link (the
+        // administrator-only part of the menu), from what was recorded
+        adminMenuKeys: function() {
+            try {
+                const seen = JSON.parse(window.localStorage.getItem('customTabs.userMenu') || 'null');
+                const group = ((seen && seen.sections) || []).find((section) => section.some((e) => e.key === 'stock:dashboard'));
+                return group ? group.map((e) => e.key) : [];
+            } catch (e) {
+                return [];
             }
         },
 

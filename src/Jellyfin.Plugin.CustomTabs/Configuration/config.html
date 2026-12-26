@@ -73,6 +73,7 @@
                 <div class="customTabListActions" style="justify-content:flex-start;">
                     <button id="btnAddUserMenuSection" is="emby-button" type="button" class="emby-button raised"><span>Add section</span></button>
                     <button id="btnAddUserMenuLink" is="emby-button" type="button" class="emby-button raised"><span>Add link</span></button>
+                    <button id="btnResetUserMenu" is="emby-button" type="button" class="emby-button raised"><span>Reset to default sections</span></button>
                 </div>
             </div>
             </div>
@@ -576,6 +577,7 @@
                     CustomTabsConfig.btnSave.addEventListener("click", CustomTabsConfig.saveConfig);
                     document.querySelector('#btnAddUserMenuSection').addEventListener('click', CustomTabsConfig.addUserMenuSection);
                     document.querySelector('#btnAddUserMenuLink').addEventListener('click', CustomTabsConfig.addUserMenuLink);
+                    document.querySelector('#btnResetUserMenu').addEventListener('click', CustomTabsConfig.resetUserMenuSections);
                     document.querySelector('#chkUserMenuEnabled').addEventListener('change', CustomTabsConfig.renderUserMenu);
                     document.querySelector("#btnExpandAll").addEventListener("click", () => CustomTabsConfig.setAllCollapsed(false));
                     document.querySelector("#btnCollapseAll").addEventListener("click", () => CustomTabsConfig.setAllCollapsed(true));
@@ -1586,6 +1588,12 @@
                     um.sections.forEach(function (s) { s.keys.forEach(function (k) { listed[k] = true; }); });
                     const seen = CustomTabsConfig.seenUserMenu();
                     const fresh = !um.sections.length;
+                    if (fresh) {
+                        // Nothing saved yet: start from sensible sections
+                        um.sections = CustomTabsConfig.defaultUserMenuSections(seen);
+                        document.querySelector('[data-id=userMenuHint]').style.display = seen.length ? 'none' : '';
+                        return;
+                    }
                     seen.forEach(function (section) {
                         const keys = section.map(function (e) { return e.key; }).filter(function (k) { return !listed[k]; });
                         if (!keys.length) { return; }
@@ -1593,7 +1601,12 @@
                         if (fresh) {
                             um.sections.push({ id: CustomTabsConfig.newId(), title: '', keys: keys });
                         } else {
-                            um.sections[um.sections.length - 1].keys.push.apply(um.sections[um.sections.length - 1].keys, keys);
+                            // new entries of the administrator-only group go at the end
+                            // of the section that holds the Dashboard link, others at the end
+                            const adminGroup = section.some(function (e) { return e.key === 'stock:dashboard'; });
+                            const home = adminGroup ? um.sections.find(function (s) { return s.keys.indexOf('stock:dashboard') !== -1; }) : null;
+                            const target = home || um.sections[um.sections.length - 1];
+                            target.keys.push.apply(target.keys, keys);
                         }
                     });
                     document.querySelector('[data-id=userMenuHint]').style.display = seen.length || um.sections.length ? 'none' : '';
@@ -1814,6 +1827,50 @@
                         box.lastChild.style.cssText = 'width:auto;padding:0 1em;';
                     }
                     return box;
+                },
+                // Default layout: Account, Watching, More, Admin and, last,
+                // Quick Connect and Sign Out. Entries are placed by name; the
+                // administrator-only group (what sits with Dashboard) goes to
+                // Admin and anything unrecognised to More.
+                defaultUserMenuSections: function (seen) {
+                    const keys = [];
+                    seen.forEach(function (section) { section.forEach(function (e) { if (keys.indexOf(e.key) === -1) { keys.push(e.key); } }); });
+                    const adminGroup = [];
+                    seen.forEach(function (section) {
+                        if (section.some(function (e) { return e.key === 'stock:dashboard'; })) {
+                            section.forEach(function (e) { adminGroup.push(e.key); });
+                        }
+                    });
+                    const groups = [
+                        { title: 'Account', test: /^stock:(profile|settings|appearance|my membership|memberships?|my account)$/ },
+                        { title: 'Watching', test: /^stock:(syncplay|cast to device|download manager|client settings)$/ },
+                        { title: 'More', test: null },
+                        { title: 'Admin', test: /^stock:(dashboard|metadata manager|custom tabs|account requests|email hub)$/ },
+                        { title: '', test: /^stock:(quick connect|select server|sign out|exit)$/ }
+                    ];
+                    const sections = groups.map(function (g) { return { id: CustomTabsConfig.newId(), title: g.title, keys: [], test: g.test }; });
+                    keys.forEach(function (key) {
+                        let at = sections.findIndex(function (g) { return g.test && g.test.test(key); });
+                        if (at === -1) { at = adminGroup.indexOf(key) !== -1 ? 3 : 2; }
+                        sections[at].keys.push(key);
+                    });
+                    return sections.filter(function (g) { return g.keys.length; }).map(function (g) { return { id: g.id, title: g.title, keys: g.keys }; });
+                },
+                resetUserMenuSections: function () {
+                    const um = CustomTabsConfig.userMenu;
+                    const seen = CustomTabsConfig.seenUserMenu();
+                    // Entries we know of (seen, or listed in the saved sections), links stay
+                    const custom = [];
+                    um.sections.forEach(function (s) { s.keys.forEach(function (k) { if (k.indexOf('custom:') === 0) { custom.push(k); } }); });
+                    const known = seen.slice();
+                    um.sections.forEach(function (s) { known.push(s.keys.filter(function (k) { return k.indexOf('custom:') !== 0; }).map(function (k) { return { key: k, label: CustomTabsConfig.userMenuLabel(k) }; })); });
+                    um.sections = CustomTabsConfig.defaultUserMenuSections(known);
+                    if (custom.length) {
+                        let more = um.sections.find(function (s) { return s.title === 'More'; });
+                        if (!more) { more = { id: CustomTabsConfig.newId(), title: 'More', keys: [] }; um.sections.splice(Math.max(um.sections.length - 1, 0), 0, more); }
+                        custom.forEach(function (k) { more.keys.push(k); });
+                    }
+                    CustomTabsConfig.renderUserMenu();
                 },
                 addUserMenuSection: function () {
                     CustomTabsConfig.userMenu.sections.push({ id: CustomTabsConfig.newId(), title: '', keys: [] });
