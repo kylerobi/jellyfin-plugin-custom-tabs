@@ -532,6 +532,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
         // new one. Both More layouts have to move to that one, or it keeps
         // Jellyfin's own More button even with room for every tab.
         followToolbar: function() {
+            this.fadeNewToolbar();
             if (this.phoneMoreWatch) {
                 this.phoneMoreWatch();
             }
@@ -835,6 +836,129 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
         },
 
+        ensureFadeStyle: function() {
+            if (document.getElementById('customTabsHeaderFade')) {
+                return;
+            }
+            const rest = '.MuiAppBar-root .MuiToolbar-root > .MuiStack-root > :not(a[href="#/"]),'
+                + '.MuiAppBar-root .MuiToolbar-root > :not(.MuiStack-root)';
+            const style = document.createElement('style');
+            style.id = 'customTabsHeaderFade';
+            // The fade is an animation, which other styles' transitions can't cut short
+            style.textContent = '@keyframes customTabsFade{from{opacity:0}to{opacity:1}}'
+                + 'html.customTabsReveal ' + rest.split(',').join(',html.customTabsReveal ')
+                + '{animation:customTabsFade .7s ease-out both !important}'
+                + '.customTabsLate{animation:customTabsFade .5s ease-out both}'
+                + 'html.customTabsHold ' + rest.split(',').join(',html.customTabsHold ')
+                + '{opacity:0 !important;pointer-events:none !important}';
+            // Jellyfin's stock logo is swapped for the site's own by the custom
+            // CSS, which arrives a little later: the logo's picture (not its
+            // name) waits for that stylesheet so the stock one never shows
+            // (the whole logo link waits, so the name never shows before the
+            // picture and then slides sideways when the picture arrives)
+            style.textContent += 'a[href="#/"]{transition:opacity .25s ease}'
+                + 'html.customTabsLogoWait .MuiAppBar-root .MuiToolbar-root a[href="#/"]{opacity:0 !important}';
+            document.head.appendChild(style);
+        },
+
+        // Fades in what is added to the header for the next few seconds.
+        // Only what is new: something moved to its place in the order was
+        // visible already, and would blink.
+        fadeLateItems: function(onChange) {
+            if (this.stopLate) {
+                this.stopLate();
+            }
+            const header = document.querySelector('.MuiAppBar-root .MuiToolbar-root');
+            if (!header) {
+                return;
+            }
+            const seen = new WeakSet(header.querySelectorAll('*'));
+            const observer = new MutationObserver((records) => {
+                if (onChange) {
+                    onChange();
+                }
+                for (const record of records) {
+                    record.addedNodes.forEach((node) => {
+                        if (node.nodeType === 1 && !seen.has(node)) {
+                            seen.add(node);
+                            node.querySelectorAll('*').forEach((el) => seen.add(el));
+                            node.classList.add('customTabsLate');
+                        }
+                    });
+                }
+            });
+            observer.observe(header, { childList: true, subtree: true });
+            const stop = () => {
+                observer.disconnect();
+                if (this.stopLate === stop) {
+                    this.stopLate = null;
+                }
+            };
+            this.stopLate = stop;
+            window.setTimeout(stop, 8000);
+        },
+
+        // Leaving the dashboard (or the video player) draws a new header
+        // without a page load. It fades in the same way: its tabs and icons
+        // wait until they are in place, two seconds at most.
+        fadeNewToolbar: function() {
+            const root = document.documentElement;
+            const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
+            if (!toolbar || toolbar === this.fadeToolbar) {
+                return;
+            }
+            const first = !this.fadeToolbar;
+            this.fadeToolbar = toolbar;
+            if (this.stopToolbarFade) {
+                this.stopToolbarFade();
+            }
+            const onDashboard = () => document.body.classList.contains('dashboardDocument')
+                || /^#\/(dashboard|configurationpage|metadata)/i.test(window.location.hash || '');
+            // The page's first header belongs to startHeaderFade
+            if (first || root.classList.contains('customTabsHold') || this.fadeInHeader === false
+                || !document.head || !this.isAuthenticated() || onDashboard()) {
+                return;
+            }
+
+            this.ensureFadeStyle();
+            root.classList.remove('customTabsReveal');
+            root.classList.add('customTabsHold');
+            // Opened on the dashboard, so the tabs were never set up: do it now
+            // rather than after they are shown
+            if (!this.modernObserver && this.isModernLayout()) {
+                this.initModern();
+            }
+
+            const t0 = performance.now();
+            let last = t0;
+            const expected = this.expectedHeaderIcons();
+            const observer = new MutationObserver(() => { last = performance.now(); });
+            observer.observe(toolbar, { childList: true, subtree: true });
+            const stop = () => {
+                window.clearInterval(timer);
+                observer.disconnect();
+                root.classList.remove('customTabsHold');
+                this.stopToolbarFade = null;
+            };
+            const timer = window.setInterval(() => {
+                const now = performance.now();
+                if (!toolbar.isConnected || onDashboard()) {
+                    stop();
+                    return;
+                }
+                const present = this.headerIconLabelsNow();
+                const ready = this.headerSynced && !!toolbar.querySelector(':scope > .MuiStack-root')
+                    && expected.every((label) => present.indexOf(label) !== -1);
+                if ((ready && now - last >= 200) || now - t0 >= 2000) {
+                    this.fadeLateItems();
+                    root.classList.add('customTabsReveal');
+                    stop();
+                    window.setTimeout(() => root.classList.remove('customTabsReveal'), 900);
+                }
+            }, 50);
+            this.stopToolbarFade = stop;
+        },
+
         // Until the header is complete (Jellyfin's tabs and icons, this
         // plugin's tabs, what other plugins add) its tabs and icons stay
         // transparent and then fade in together. The logo is always visible.
@@ -880,25 +1004,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 return;
             }
 
-            const rest = '.MuiAppBar-root .MuiToolbar-root > .MuiStack-root > :not(a[href="#/"]),'
-                + '.MuiAppBar-root .MuiToolbar-root > :not(.MuiStack-root)';
-            const style = document.createElement('style');
-            style.id = 'customTabsHeaderFade';
-            // The fade is an animation, which other styles' transitions can't cut short
-            style.textContent = '@keyframes customTabsFade{from{opacity:0}to{opacity:1}}'
-                + 'html.customTabsReveal ' + rest.split(',').join(',html.customTabsReveal ')
-                + '{animation:customTabsFade .7s ease-out both !important}'
-                + '.customTabsLate{animation:customTabsFade .5s ease-out both}'
-                + 'html.customTabsHold ' + rest.split(',').join(',html.customTabsHold ')
-                + '{opacity:0 !important;pointer-events:none !important}';
-            // Jellyfin's stock logo is swapped for the site's own by the custom
-            // CSS, which arrives a little later: the logo's picture (not its
-            // name) waits for that stylesheet so the stock one never shows
-            // (the whole logo link waits, so the name never shows before the
-            // picture and then slides sideways when the picture arrives)
-            style.textContent += 'a[href="#/"]{transition:opacity .25s ease}'
-                + 'html.customTabsLogoWait .MuiAppBar-root .MuiToolbar-root a[href="#/"]{opacity:0 !important}';
-            document.head.appendChild(style);
+            this.ensureFadeStyle();
             document.documentElement.classList.add('customTabsHold', 'customTabsLogoWait');
 
             // Something added late at the start of the header (KefinTweaks' menu
@@ -1004,22 +1110,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // Anything that arrives in the header after this (KefinTweaks' menu
                 // button) fades in by itself, and the logo's space stays held
                 // until it has arrived
-                const lateObserver = new MutationObserver((records) => {
-                    settle();
-                    for (const record of records) {
-                        record.addedNodes.forEach((node) => {
-                            if (node.nodeType === 1 && node.classList && !node.classList.contains('customTabsLate')) {
-                                node.classList.add('customTabsLate');
-                            }
-                        });
-                    }
-                });
-                const header = document.querySelector('.MuiAppBar-root .MuiToolbar-root');
-                if (header) {
-                    lateObserver.observe(header, { childList: true, subtree: true });
-                    this.stopLate = () => { lateObserver.disconnect(); this.stopLate = null; };
-                    window.setTimeout(() => { if (this.stopLate) { this.stopLate(); } }, 8000);
-                }
+                this.fadeLateItems(settle);
                 document.removeEventListener('kefinTweaksHomePainted', onKefin);
                 this.saveRevealIcons();
                 const root = document.documentElement;
