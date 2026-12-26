@@ -248,6 +248,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 run();
                 return true;
             };
+            // Leaving the dashboard draws a new toolbar; see followToolbar
+            this.phoneMoreWatch = watch;
             if (!watch()) {
                 const finder = new MutationObserver(() => {
                     if (watch()) {
@@ -459,7 +461,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
             const style = document.createElement('style');
             style.id = 'customTabsLeftMore';
-            style.textContent = '.customTabsPromotedRow,.customTabsMoreGone{display:none !important;}';
+            style.textContent = '.customTabsPromotedRow,.customTabsMoreGone{display:none !important;}'
+                + '.customTabsMoreWait [aria-controls="user-view-overflow-menu"]{visibility:hidden !important;}';
             document.head.appendChild(style);
 
             const run = () => {
@@ -475,6 +478,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     return !!toolbar;
                 }
                 this.leftMoreWatched = toolbar;
+                this.holdLeftMore();
                 if (this.leftMoreObserver) {
                     this.leftMoreObserver.disconnect();
                 }
@@ -483,6 +487,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 run();
                 return true;
             };
+            // Leaving the dashboard draws a new toolbar; see followToolbar
+            this.leftMoreWatch = watch;
             if (!watch()) {
                 const finder = new MutationObserver(() => {
                     if (watch()) {
@@ -522,6 +528,31 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
         },
 
+        // The dashboard has a toolbar of its own, so coming back from it gives a
+        // new one. Both More layouts have to move to that one, or it keeps
+        // Jellyfin's own More button even with room for every tab.
+        followToolbar: function() {
+            if (this.phoneMoreWatch) {
+                this.phoneMoreWatch();
+            }
+            if (this.leftMoreWatch) {
+                this.leftMoreWatch();
+            }
+        },
+
+        // Keeps the More button of a new toolbar out of sight until its tabs
+        // have been laid out, so it doesn't show for a moment and go again
+        holdLeftMore: function() {
+            document.documentElement.classList.add('customTabsMoreWait');
+            window.clearTimeout(this.leftMoreHold);
+            this.leftMoreHold = window.setTimeout(() => this.releaseLeftMore(), 2000);
+        },
+
+        releaseLeftMore: function() {
+            window.clearTimeout(this.leftMoreHold);
+            document.documentElement.classList.remove('customTabsMoreWait');
+        },
+
         resetLeftMore: function() {
             document.querySelectorAll('.customTabsPromoted').forEach((el) => el.remove());
             document.querySelectorAll('.customTabsPromotedRow').forEach((el) => el.classList.remove('customTabsPromotedRow'));
@@ -540,6 +571,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 const stack = toolbar && toolbar.querySelector(':scope > .MuiStack-root');
                 const more = toolbar && toolbar.querySelector('[aria-controls="user-view-overflow-menu"]');
                 const menu = document.getElementById('user-view-overflow-menu');
+                if (stack && more) {
+                    this.releaseLeftMore();
+                }
                 if (!stack || !more || !menu || window.innerWidth < 900
                     || document.documentElement.hasAttribute('data-kt-skinned') || more.style.display === 'none') {
                     return;
@@ -554,7 +588,20 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 let promoted = 0;
                 for (let i = 0; i < rows.length; i++) {
                     const row = rows[i];
+                    const label = ((row.querySelector('.MuiListItemText-root') || row).textContent || '').trim();
+                    // Tabs switched off on the settings page stay off here too
+                    if ((this.hiddenTabs || []).indexOf(`stock:${this.normaliseLabel(label)}`) !== -1) {
+                        row.classList.add('customTabsPromotedRow');
+                        promoted++;
+                        continue;
+                    }
                     const clone = template.cloneNode(true);
+                    // The copied tab's name and state aren't this one's
+                    delete clone.dataset.ctLabel;
+                    delete clone.dataset.ctTitled;
+                    ['title', 'aria-label'].forEach((name) => clone.removeAttribute(name));
+                    [clone].concat(Array.from(clone.querySelectorAll('.customTabsHidden, .customTabsIconOnly')))
+                        .forEach((el) => el.classList.remove('customTabsHidden', 'customTabsIconOnly'));
                     clone.removeAttribute('id');
                     clone.removeAttribute('aria-current');
                     clone.removeAttribute('tabindex');
@@ -572,7 +619,6 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     clone.classList.toggle('MuiButton-colorPrimary', selected);
                     clone.classList.toggle('MuiButton-colorInherit', !selected);
 
-                    const label = ((row.querySelector('.MuiListItemText-root') || row).textContent || '').trim();
                     const iconBox = clone.querySelector('.MuiButton-startIcon');
                     const rowIcon = row.querySelector('.MuiListItemIcon-root');
                     if (iconBox) {
@@ -1042,6 +1088,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const menuOrder = order.UserMenuOrder || order.userMenuOrder;
             this.userMenuOrder = Array.isArray(menuOrder) ? menuOrder.map((k) => String(k).toLowerCase()) : [];
             this.applyUserMenuSettings(order.UserMenu || order.userMenu);
+            if (this.scheduleLeftMore) {
+                this.scheduleLeftMore();
+            }
             const menuIcons = order.UserMenuHeaderIcons || order.userMenuHeaderIcons;
             this.userMenuHeaderIcons = Array.isArray(menuIcons) ? menuIcons.map((k) => String(k).toLowerCase()) : [];
             const hiddenDrawer = order.HiddenDrawerTabs || order.hiddenDrawerTabs;
@@ -1087,6 +1136,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
                 let pending = false;
                 this.settingsLinkObserver = new MutationObserver(() => {
+                    // Right away, before the new toolbar is painted
+                    this.followToolbar();
                     if (pending) {
                         return;
                     }
