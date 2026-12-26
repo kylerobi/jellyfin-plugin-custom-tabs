@@ -1767,16 +1767,23 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 this.recordUserMenu(children);
             }
 
-            // Duplicates: the first entry with a name and address stays
-            const seen = {};
+            // Duplicates: one entry per name stays, also when plugins give
+            // them different addresses (two Watchlists). A tab shown in the
+            // menu wins, then the one that is showing already, so the choice
+            // doesn't change with the order entries arrive in.
+            const kept = {};
+            const rank = (el) => (el.classList.contains('customTabsUserMenuTab') ? 2 : 0)
+                + (el.classList.contains('customTabsMenuDup') ? 0 : 1);
+            if (settings.RemoveDuplicates !== false) {
+                entries.filter((el) => !el.dataset.ctCustomId).forEach((el) => {
+                    const key = this.menuEntryKey(el);
+                    if (!kept[key] || rank(el) > rank(kept[key])) {
+                        kept[key] = el;
+                    }
+                });
+            }
             entries.forEach((el) => {
-                let dup = false;
-                if (settings.RemoveDuplicates !== false && !el.dataset.ctCustomId) {
-                    const href = el.getAttribute('href') || '';
-                    const id = this.menuEntryKey(el) + '|' + href;
-                    dup = !!seen[id];
-                    seen[id] = true;
-                }
+                const dup = settings.RemoveDuplicates !== false && !el.dataset.ctCustomId && kept[this.menuEntryKey(el)] !== el;
                 el.classList.toggle('customTabsMenuDup', dup);
             });
 
@@ -1831,7 +1838,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 const href = el.getAttribute('href') || '';
                 const key = el.dataset.ctCustomId ? 'custom:' + el.dataset.ctCustomId : this.menuEntryKey(el);
                 const admin = adminKeys.indexOf(key) !== -1 || el.classList.contains('customTabsSettingsLink')
-                    || /\/(dashboard|metadata)(\?|$)|configurationpage/i.test(href);
+                    || /\/(dashboard|metadata)(\?|$)|configurationpage/i.test(href)
+                    // KefinTweaks' own settings, which only administrators get
+                    || /KefinTweaksConfiguration/.test(el.getAttribute('data-kefin-custom-user-menu-link') || '');
                 (admin && adminPart ? adminPart : layout[layout.length - 1]).els.push(el);
                 used.add(el);
             });
@@ -3243,11 +3252,45 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
         // A built-in tab's original label, remembered the first time it is
         // seen, so a renamed tab keeps its key for ordering and hiding
+        stockLabels: new WeakMap(),
+
         stockLabel: function(el) {
-            if (el.dataset.ctLabel === undefined) {
-                el.dataset.ctLabel = this.normaliseLabel(el.textContent);
+            if (!this.stockLabels.has(el)) {
+                // Other plugins make their tabs by copying one of Jellyfin's,
+                // and the copy comes with what was done to the original
+                if (el.dataset.ctLabel !== undefined) {
+                    this.cleanCopiedTab(el);
+                }
+                const label = this.normaliseLabel(el.textContent);
+                this.stockLabels.set(el, label);
+                el.dataset.ctLabel = label;
             }
-            return el.dataset.ctLabel;
+            return this.stockLabels.get(el);
+        },
+
+        // Takes our changes to the original off a copy of a tab
+        cleanCopiedTab: function(el) {
+            const link = el.tagName === 'A' ? el : (el.querySelector('a') || el);
+            if (link.dataset.ctTitled) {
+                link.removeAttribute('title');
+                link.removeAttribute('aria-label');
+                delete link.dataset.ctTitled;
+            }
+            const icon = link.querySelector('.customTabsOverrideIcon');
+            if (icon && icon.classList.contains('material-icons')) {
+                // The other plugin has put its own icon in this one
+                Array.from(icon.parentElement.children).forEach((child) => {
+                    if (child !== icon) {
+                        child.remove();
+                    }
+                });
+                icon.classList.remove('customTabsOverrideIcon');
+                delete icon.dataset.ctSig;
+            } else if (icon) {
+                icon.remove();
+            }
+            [el].concat(Array.from(el.querySelectorAll('.customTabsHidden, .customTabsIconOnly')))
+                .forEach((node) => node.classList.remove('customTabsHidden', 'customTabsIconOnly'));
         },
 
         // Applies the settings page's changes to one of Jellyfin's own tabs:
