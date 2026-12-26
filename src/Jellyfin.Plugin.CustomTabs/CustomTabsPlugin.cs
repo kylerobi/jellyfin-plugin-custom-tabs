@@ -26,6 +26,9 @@ public class CustomTabsPlugin : BasePlugin<PluginConfiguration>, IHasPluginConfi
         if (configuration is PluginConfiguration incoming)
         {
             incoming.Tabs = PluginConfiguration.DistinctTabs(incoming.Tabs);
+            incoming.UserMenu ??= new Configuration.UserMenuConfig();
+            incoming.UserMenu.Sections ??= Array.Empty<Configuration.UserMenuSection>();
+            incoming.UserMenu.Items ??= Array.Empty<Configuration.UserMenuItem>();
         }
 
         base.UpdateConfiguration(configuration);
@@ -35,7 +38,8 @@ public class CustomTabsPlugin : BasePlugin<PluginConfiguration>, IHasPluginConfi
             // Images can be used by custom tabs and by Jellyfin's own tabs
             Helpers.TabImageStore.DeleteUnreferenced(
                 config.Tabs.Select(tab => tab.ImageUrl)
-                    .Concat(config.TabOverrides.Select(tabOverride => tabOverride.ImageUrl)));
+                    .Concat(config.TabOverrides.Select(tabOverride => tabOverride.ImageUrl))
+                    .Concat(config.UserMenu.Items.Select(item => item.ImageUrl)));
         }
     }
 

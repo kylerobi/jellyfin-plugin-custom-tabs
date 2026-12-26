@@ -66,6 +66,66 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
         // Per-tab changes to Jellyfin's own tabs (renamed, icon changed or
         // hidden, text hidden), keyed like TabOrder ("stock:<label>")
         public StockTabOverride[] TabOverrides { get; set; } = Array.Empty<StockTabOverride>();
+
+        // The user menu (profile picture): sections, order, names, icons and
+        // extra links. Off until switched on on the settings page.
+        public UserMenuConfig UserMenu { get; set; } = new UserMenuConfig();
+    }
+
+    public class UserMenuConfig
+    {
+        // Rebuild the menu from Sections and Items. When off, the menu is
+        // left as Jellyfin and other plugins make it (apart from duplicates).
+        public bool Enabled { get; set; }
+
+        // Hide an entry that appears twice (same name and address); some
+        // plugins add their entries more than once.
+        public bool RemoveDuplicates { get; set; } = true;
+
+        // Sections in order; a divider is drawn between them. Entries the
+        // menu has that no section lists (e.g. from a newly installed plugin)
+        // go at the end of the last section.
+        public UserMenuSection[] Sections { get; set; } = Array.Empty<UserMenuSection>();
+
+        // Changes to single entries, and the admin's own links
+        public UserMenuItem[] Items { get; set; } = Array.Empty<UserMenuItem>();
+    }
+
+    public class UserMenuSection
+    {
+        public string Id { get; set; } = string.Empty;
+
+        // Small heading above the section; empty for none
+        public string Title { get; set; } = string.Empty;
+
+        // Entry keys in order: "stock:<name>" for an entry the menu already
+        // has (matched on its original name) and "custom:<Id>" for our own
+        public string[] Keys { get; set; } = Array.Empty<string>();
+    }
+
+    public class UserMenuItem
+    {
+        // "stock:<name>" or "custom:<Id>"
+        public string Key { get; set; } = string.Empty;
+
+        // Replacement name; empty keeps the original (required for custom links)
+        public string Title { get; set; } = string.Empty;
+
+        public string Icon { get; set; } = string.Empty;
+
+        public string ImageUrl { get; set; } = string.Empty;
+
+        public bool TintImage { get; set; }
+
+        public bool Hidden { get; set; }
+
+        // Custom links only
+        public string Url { get; set; } = string.Empty;
+
+        public bool NewTab { get; set; }
+
+        // Custom links only: show to administrators only
+        public bool AdminOnly { get; set; }
     }
 
     public class StockTabOverride

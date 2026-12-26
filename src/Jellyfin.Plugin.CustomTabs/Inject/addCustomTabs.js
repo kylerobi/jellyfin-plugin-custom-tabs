@@ -1041,6 +1041,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.hiddenHeaderIcons = Array.isArray(hiddenIcons) ? hiddenIcons.map((k) => String(k).toLowerCase()) : [];
             const menuOrder = order.UserMenuOrder || order.userMenuOrder;
             this.userMenuOrder = Array.isArray(menuOrder) ? menuOrder.map((k) => String(k).toLowerCase()) : [];
+            this.applyUserMenuSettings(order.UserMenu || order.userMenu);
             const menuIcons = order.UserMenuHeaderIcons || order.userMenuHeaderIcons;
             this.userMenuHeaderIcons = Array.isArray(menuIcons) ? menuIcons.map((k) => String(k).toLowerCase()) : [];
             const hiddenDrawer = order.HiddenDrawerTabs || order.hiddenDrawerTabs;
@@ -1106,15 +1107,23 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
             this.ensureUserMenuIcons();
             this.ensureUserMenuTabs();
-            this.arrangeUserMenu();
+            // With the whole menu edited, the layout below decides the order
+            // (arrangeUserMenu's own divider and order would fight it)
+            if (!(this.userMenu && this.userMenu.Enabled)) {
+                this.arrangeUserMenu();
+            }
 
             if (this.showSettingsLink === false || !this.isAuthenticated()) {
                 document.querySelectorAll('.customTabsSettingsLink').forEach((el) => el.remove());
+                if (this.isAuthenticated()) {
+                    this.ensureUserMenuLayout();
+                }
                 return;
             }
 
             this.ensureUserMenuSettingsLink();
             this.ensurePreferencesSettingsLink();
+            this.ensureUserMenuLayout();
         },
 
         // A button moved to the user menu stays in the header out of sight. Its
@@ -1159,12 +1168,15 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
 
             const existing = Array.from(menu.querySelectorAll('.customTabsUserMenuIcon'));
+            const seenLabels = new Set();
             const wanted = buttons.map((button) => ({
                 button,
                 label: this.nativeButtonLabel(button) || '',
                 rank: this.userMenuRank(this.headerIconKeys(button))
             }))
-                .filter((entry) => entry.label)
+                // A header can hold the same button twice (a plugin drawing
+                // it again, or a wide and a narrow copy): one menu item each
+                .filter((entry) => entry.label && !seenLabels.has(entry.label.toLowerCase()) && seenLabels.add(entry.label.toLowerCase()))
                 .sort((a, b) => a.rank - b.rank);
             const current = existing.map((el) => el.getAttribute('data-label'));
             if (current.length === wanted.length && current.every((label, i) => label === wanted[i].label)) {
@@ -1409,6 +1421,397 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
 
             anchor.after(item);
+        },
+
+        // --- Editable user menu -------------------------------------------------
+        // Settings: UserMenu (Enabled, RemoveDuplicates, Sections, Items). The
+        // newer header's menu is a React list that other plugins add entries
+        // to, so entries are only moved, hidden or restyled in place, never
+        // rebuilt; each entry is identified by "stock:<name>" (its original
+        // name without a trailing "(…)" count) or "custom:<id>" for ours.
+        userMenu: { Enabled: false, RemoveDuplicates: true, Sections: [], Items: [] },
+        menuParts: {},
+
+        applyUserMenuSettings: function(raw) {
+            const get = (o, name) => (o ? (o[name] !== undefined ? o[name] : o[name.charAt(0).toLowerCase() + name.slice(1)]) : undefined);
+            const arr = (v) => (Array.isArray(v) ? v : []);
+            const lower = (v) => String(v || '').toLowerCase();
+            this.userMenu = {
+                Enabled: !!get(raw, 'Enabled'),
+                RemoveDuplicates: get(raw, 'RemoveDuplicates') !== false,
+                Sections: arr(get(raw, 'Sections')).map((s) => ({
+                    Id: String(get(s, 'Id') || ''),
+                    Title: String(get(s, 'Title') || ''),
+                    Keys: arr(get(s, 'Keys')).map(lower)
+                })),
+                Items: arr(get(raw, 'Items')).map((i) => ({
+                    Key: lower(get(i, 'Key')),
+                    Title: String(get(i, 'Title') || '').trim(),
+                    Icon: String(get(i, 'Icon') || '').trim(),
+                    ImageUrl: String(get(i, 'ImageUrl') || '').trim(),
+                    TintImage: !!get(i, 'TintImage'),
+                    Hidden: !!get(i, 'Hidden'),
+                    Url: String(get(i, 'Url') || '').trim(),
+                    NewTab: !!get(i, 'NewTab'),
+                    AdminOnly: !!get(i, 'AdminOnly')
+                })).filter((i) => i.Key)
+            };
+        },
+
+        menuEntryLabel: function(el) {
+            const text = el.querySelector('.MuiListItemText-root') || el;
+            return (text.textContent || '').replace(/\s+/g, ' ').trim();
+        },
+
+        // The name an entry is known by: the first one seen, lower case, with
+        // a trailing "(1 waiting)" style count left off
+        menuEntryKey: function(el) {
+            const label = this.menuEntryLabel(el);
+            const base = label.replace(/\s*\([^)]*\)\s*$/, '');
+            // A copy of another entry (plugins make entries by cloning one)
+            // carries its key; a new name means a new entry. A name we gave
+            // the entry ourselves keeps its key.
+            if (el.dataset.ctMenuKey === undefined || (el.dataset.ctMenuBase !== base && el.dataset.ctMenuTitle !== label)) {
+                el.dataset.ctMenuKey = 'stock:' + base.toLowerCase();
+                el.dataset.ctMenuLabel = base;
+                el.dataset.ctMenuBase = base;
+                delete el.dataset.ctMenuTitle;
+            }
+            return el.dataset.ctMenuKey;
+        },
+
+        isMenuDivider: function(el) {
+            return el.tagName === 'HR' || el.getAttribute('role') === 'separator' || el.classList.contains('MuiDivider-root');
+        },
+
+        isMenuEntry: function(el) {
+            return !this.isMenuDivider(el) && !el.classList.contains('customTabsMenuHeading')
+                && (el.classList.contains('MuiMenuItem-root') || el.getAttribute('role') === 'menuitem');
+        },
+
+        safeMenuUrl: function(url) {
+            try {
+                const parsed = new URL(url, window.location.href);
+                return /^(https?:|mailto:)$/.test(parsed.protocol) ? url : '#';
+            } catch (e) {
+                return '#';
+            }
+        },
+
+        ensureUserMenuLayout: function() {
+            const menu = document.getElementById('app-user-menu');
+            const list = menu && (menu.querySelector('ul[role="menu"]') || menu.querySelector('ul.MuiList-root'));
+            if (!list) {
+                return;
+            }
+            this.ensureIconStyles();
+            const settings = this.userMenu || {};
+            const isAdmin = !!list.querySelector('a[href$="/dashboard"]');
+            const items = {};
+            (settings.Items || []).forEach((i) => { items[i.Key] = i; });
+
+            // Our own links first, so they take part like any other entry
+            if (settings.Enabled) {
+                this.syncCustomMenuEntries(list, settings, isAdmin);
+            }
+
+            const children = Array.from(list.children);
+            const entries = children.filter((el) => this.isMenuEntry(el));
+
+            // Remember the menu as other plugins make it, for the settings page
+            if (!settings.Enabled) {
+                this.recordUserMenu(children);
+            }
+
+            // Duplicates: the first entry with a name and address stays
+            const seen = {};
+            entries.forEach((el) => {
+                let dup = false;
+                if (settings.RemoveDuplicates !== false && !el.dataset.ctCustomId) {
+                    const href = el.getAttribute('href') || '';
+                    const id = this.menuEntryKey(el) + '|' + href;
+                    dup = !!seen[id];
+                    seen[id] = true;
+                }
+                el.classList.toggle('customTabsMenuDup', dup);
+            });
+
+            if (!settings.Enabled) {
+                return;
+            }
+
+            // Per-entry changes
+            entries.forEach((el) => {
+                const key = el.dataset.ctCustomId ? 'custom:' + el.dataset.ctCustomId : this.menuEntryKey(el);
+                const o = items[key];
+                el.classList.toggle('customTabsMenuHidden', !!(o && o.Hidden));
+                if (o) {
+                    this.applyMenuEntryLook(el, o);
+                }
+            });
+
+            // Sections
+            const sections = (settings.Sections || []).filter((s) => s.Keys && s.Keys.length);
+            if (!sections.length) {
+                return;
+            }
+            const byKey = {};
+            entries.forEach((el) => {
+                const key = el.dataset.ctCustomId ? 'custom:' + el.dataset.ctCustomId : this.menuEntryKey(el);
+                if (!el.classList.contains('customTabsMenuDup') && !byKey[key]) {
+                    byKey[key] = el;
+                }
+            });
+            const isShown = (el) => !el.classList.contains('customTabsMenuHidden') && !el.classList.contains('customTabsMenuDup');
+            const used = new Set();
+            const layout = sections.map((s) => ({
+                section: s,
+                els: s.Keys.map((k) => byKey[k]).filter((el) => {
+                    if (!el || used.has(el)) {
+                        return false;
+                    }
+                    used.add(el);
+                    return true;
+                })
+            }));
+            // Entries no section lists go at the end of the last section
+            const loose = entries.filter((el) => !used.has(el) && isShown(el));
+            layout[layout.length - 1].els.push(...loose);
+            loose.forEach((el) => used.add(el));
+
+            const desired = [];
+            let drawn = 0;
+            layout.forEach((part) => {
+                const visible = part.els.filter(isShown);
+                if (!visible.length) {
+                    return;
+                }
+                if (drawn > 0) {
+                    desired.push(this.menuPart(list, 'div' + drawn, 'divider'));
+                }
+                if (part.section.Title) {
+                    const heading = this.menuPart(list, 'head' + drawn, 'heading');
+                    if (heading.textContent !== part.section.Title) {
+                        heading.textContent = part.section.Title;
+                    }
+                    desired.push(heading);
+                }
+                desired.push(...part.els);
+                drawn++;
+            });
+            // Whatever is left (hidden entries, Jellyfin's own dividers)
+            children.forEach((el) => {
+                if (desired.indexOf(el) !== -1) {
+                    return;
+                }
+                if (el.classList.contains('customTabsMenuHeading') || el.classList.contains('customTabsMenuDivider')) {
+                    // a heading or divider of ours that the layout no longer uses
+                    el.remove();
+                } else {
+                    if (this.isMenuDivider(el)) {
+                        el.classList.add('customTabsMenuHidden');
+                    }
+                    desired.push(el);
+                }
+            });
+
+            const current = Array.from(list.children);
+            const same = current.length === desired.length && current.every((el, i) => el === desired[i]);
+            if (!same) {
+                desired.forEach((el) => list.appendChild(el));
+            }
+        },
+
+        // Dividers and headings are ours; one per position, reused
+        menuPart: function(list, id, kind) {
+            let part = this.menuParts[id];
+            if (!part) {
+                if (kind === 'divider') {
+                    const native = Array.from(list.children).find((el) => this.isMenuDivider(el) && !el.classList.contains('customTabsMenuDivider'));
+                    part = native ? native.cloneNode(true) : document.createElement('li');
+                    part.classList.remove('customTabsMenuHidden');
+                    part.classList.add('customTabsMenuDivider');
+                    if (!native) {
+                        part.setAttribute('role', 'separator');
+                        part.style.cssText = 'height:0;margin:8px 0;border-bottom:1px solid rgba(128,128,128,.35);list-style:none;';
+                    }
+                } else {
+                    part = document.createElement('li');
+                    part.className = 'customTabsMenuHeading';
+                    part.setAttribute('role', 'presentation');
+                    part.style.cssText = 'padding:8px 16px 2px;font-size:.75rem;letter-spacing:.04em;text-transform:uppercase;opacity:.65;pointer-events:none;list-style:none;';
+                }
+                this.menuParts[id] = part;
+            }
+            return part;
+        },
+
+        applyMenuEntryLook: function(el, o) {
+            if (o.Title) {
+                const target = el.querySelector('.MuiListItemText-root .MuiTypography-root') || el.querySelector('.MuiListItemText-root');
+                if (target && target.textContent !== o.Title) {
+                    target.textContent = o.Title;
+                }
+                el.dataset.ctMenuTitle = o.Title;
+            }
+            if (!o.Icon && !o.ImageUrl) {
+                return;
+            }
+            const box = el.querySelector('.MuiListItemIcon-root');
+            if (!box) {
+                return;
+            }
+            const sig = `${o.ImageUrl}|${o.Icon}|${o.TintImage ? 't' : ''}`;
+            const existing = box.querySelector('.customTabsMenuIcon');
+            if (existing && existing.dataset.ctSig === sig) {
+                return;
+            }
+            const icon = this.buildTabIcon({ Icon: o.Icon, ImageUrl: o.ImageUrl, TintImage: o.TintImage });
+            if (!icon) {
+                return;
+            }
+            icon.classList.add('customTabsMenuIcon');
+            icon.dataset.ctSig = sig;
+            if (icon.classList.contains('material-icons')) {
+                icon.style.cssText = 'font-size:1.5rem;width:1em;height:1em;line-height:1;overflow:hidden;display:inline-block;';
+            }
+            Array.from(box.children).forEach((child) => {
+                if (child !== existing) {
+                    child.classList.add('customTabsHidden');
+                }
+            });
+            if (existing) {
+                existing.replaceWith(icon);
+            } else {
+                box.appendChild(icon);
+            }
+        },
+
+        // Adds the administrator's own links (cloned from a plain entry, like
+        // the Custom Tabs settings link) and removes ones that are gone
+        syncCustomMenuEntries: function(list, settings, isAdmin) {
+            const wanted = (settings.Items || []).filter((i) => i.Key.indexOf('custom:') === 0 && i.Url && (isAdmin || !i.AdminOnly));
+            const ids = wanted.map((i) => i.Key.substring('custom:'.length).replace(/[^a-z0-9]/g, ''));
+            Array.from(list.querySelectorAll('[data-ct-custom-id]')).forEach((el) => {
+                if (ids.indexOf(el.dataset.ctCustomId) === -1) {
+                    el.remove();
+                }
+            });
+            wanted.forEach((item) => {
+                const id = item.Key.substring('custom:'.length);
+                const href = this.safeMenuUrl(item.Url);
+                let el = list.querySelector('[data-ct-custom-id="' + id.replace(/[^a-z0-9]/g, '') + '"]');
+                if (!el) {
+                    const template = Array.from(list.children).find((c) => this.isMenuEntry(c) && c.tagName === 'A' && !c.dataset.ctCustomId && c.querySelector('.MuiListItemIcon-root'));
+                    if (!template) {
+                        return;
+                    }
+                    el = template.cloneNode(true);
+                    el.classList.remove('Mui-focusVisible', 'Mui-selected', 'customTabsSettingsLink', 'customTabsMenuHidden', 'customTabsMenuDup');
+                    ['id', 'data-ct-menu-key', 'data-ct-menu-label'].forEach((a) => el.removeAttribute(a));
+                    el.dataset.ctCustomId = id.replace(/[^a-z0-9]/g, '');
+                    el.setAttribute('tabindex', '-1');
+                    const iconBox = el.querySelector('.MuiListItemIcon-root');
+                    iconBox.replaceChildren();
+                    const text = el.querySelector('.MuiListItemText-root .MuiTypography-root') || el.querySelector('.MuiListItemText-root');
+                    text.textContent = item.Title || item.Url;
+                    el.addEventListener('click', () => {
+                        const backdrop = document.querySelector('#app-user-menu .MuiBackdrop-root');
+                        if (backdrop) {
+                            backdrop.click();
+                        }
+                    });
+                    list.appendChild(el);
+                }
+                if (el.getAttribute('href') !== href) {
+                    el.setAttribute('href', href);
+                }
+                if (item.NewTab) {
+                    el.setAttribute('target', '_blank');
+                    el.setAttribute('rel', 'noopener noreferrer');
+                } else {
+                    el.removeAttribute('target');
+                    el.removeAttribute('rel');
+                }
+                // Default icon for a link with none
+                if (!item.Icon && !item.ImageUrl) {
+                    item = Object.assign({}, item, { Icon: 'link' });
+                }
+                this.applyMenuEntryLook(el, item);
+            });
+        },
+
+        // The menu's sections and entries as other plugins make them, kept in
+        // this browser for the settings page to list
+        recordUserMenu: function(children) {
+            const sections = [];
+            let current = [];
+            children.forEach((el) => {
+                if (this.isMenuDivider(el)) {
+                    if (current.length) {
+                        sections.push(current);
+                        current = [];
+                    }
+                } else if (this.isMenuEntry(el) && !el.dataset.ctCustomId && !el.classList.contains('customTabsMenuDup')) {
+                    const key = this.menuEntryKey(el);
+                    if (!current.some((e) => e.key === key)) {
+                        current.push({ key: key, label: el.dataset.ctMenuLabel });
+                    }
+                }
+            });
+            if (current.length) {
+                sections.push(current);
+            }
+            if (!sections.length) {
+                return;
+            }
+            try {
+                // Other plugins add their entries after Jellyfin draws the
+                // menu, so one look may miss some: keep what was seen before
+                // and add what is new next to its neighbours
+                let known = [];
+                try {
+                    const old = JSON.parse(window.localStorage.getItem('customTabs.userMenu') || 'null');
+                    known = old && Array.isArray(old.sections) ? old.sections : [];
+                } catch (e) {
+                    known = [];
+                }
+                const find = (key) => {
+                    for (let s = 0; s < known.length; s++) {
+                        const i = known[s].findIndex((e) => e.key === key);
+                        if (i !== -1) {
+                            return [s, i];
+                        }
+                    }
+                    return null;
+                };
+                sections.forEach((section) => {
+                    section.forEach((entry, n) => {
+                        if (find(entry.key)) {
+                            return;
+                        }
+                        let at = null;
+                        for (let j = n - 1; j >= 0 && !at; j--) {
+                            const hit = find(section[j].key);
+                            at = hit && [hit[0], hit[1] + 1];
+                        }
+                        for (let j = n + 1; j < section.length && !at; j++) {
+                            at = find(section[j].key);
+                        }
+                        if (at) {
+                            known[at[0]].splice(at[1], 0, entry);
+                        } else {
+                            known.push([entry]);
+                        }
+                    });
+                });
+                const json = JSON.stringify({ sections: known });
+                if (window.localStorage.getItem('customTabs.userMenu') !== json) {
+                    window.localStorage.setItem('customTabs.userMenu', json);
+                }
+            } catch (e) {
+                // storage blocked: the settings page lists what it can
+            }
         },
 
         // The Settings page (mypreferencesmenu), which every layout has
@@ -1757,7 +2160,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + '.customTabHeaderButton .customTabImage{height:24px;max-width:48px;display:block;}'
                 + '.customTabHeaderButton .customTabLabel{font-size:.875rem;white-space:nowrap;}'
                 + '.customTabHeaderButton[aria-current="page"]{background-color:rgba(255,255,255,.12);}'
-                + '.customTabsHidden,.customTabsEmptyWrapper{display:none !important;}'
+                + '.customTabsHidden,.customTabsEmptyWrapper,.customTabsMenuHidden,.customTabsMenuDup{display:none !important;}'
                 // Header icons moved to the user menu stay clickable by script and
                 // sit at the header's right edge, so their popups open there.
                 // Repeated class beats themes that size every header button.
