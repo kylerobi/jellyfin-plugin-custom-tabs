@@ -28,6 +28,14 @@ The plugin has been inspired by, and makes use of the work done by, <a href="htt
 Screenshots are from a stock Jellyfin 12.4 web client with no custom CSS.
 
 <p align="center">
+  <img src="docs/screenshots/header.png" width="720" alt="The Jellyfin header with three custom tabs beside the libraries, and one custom tab open">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/phone.png" width="560" alt="On a phone: the More menu for header icons, and the side menu listing the custom tabs">
+</p>
+
+<p align="center">
   <img src="docs/screenshots/settings.png" width="720" alt="The Custom Tabs settings page: buttons for its sections at the top, a custom tab's card, and the Save button at the bottom">
 </p>
 
