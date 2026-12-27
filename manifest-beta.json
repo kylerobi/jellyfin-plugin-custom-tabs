@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-custom-tabs/main/src/logo.png",
     "versions": [
       {
+        "version": "1.1.0.271",
+        "changelog": "- On phones, the header now shows the same icons every time, on every page, with one More button instead of two when Jellyfin Enhanced is installed.\n- The phone header adjusts right away when you switch KefinTweaks skins, and its More button no longer shows as a white box with some skins.\n- Tablets, sideways phones and small windows: header icons that don't fit now go into one More button instead of being cut off or showing two More buttons.\n- Header icons you hide in the settings no longer come back when Jellyfin Enhanced is installed, and Search no longer pops back into the header on the search page.\n- KefinTweaks' desktop menu button no longer covers the logo with some skins.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-custom-tabs/releases/download/beta-1.1.0.271/custom-tabs_1.1.0.271.zip",
+        "checksum": "f96c3e7d8d90459c7ade75d398c141d2",
+        "timestamp": "2026-12-27T01:41:16Z"
+      },
+      {
         "version": "1.1.0.270",
         "changelog": "- On phones, the header now shows the same icons every time, on every page, with one More button instead of two when Jellyfin Enhanced is installed.\n- The phone header adjusts right away when you switch KefinTweaks skins, and its More button no longer shows as a white box with some skins.",
         "targetAbi": "12.0.0.0",
