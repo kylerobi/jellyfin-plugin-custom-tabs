@@ -45,6 +45,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
             if (!this.isAuthenticated()) {
                 console.debug('CustomTabs: No authenticated user, skipping');
+                this.updateSignedOut();
                 this.removeInjectedTabs();
                 return;
             }
@@ -230,6 +231,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + 'html.customTabsMenuInline .MuiToolbar-root>button[data-kefin-desktop-hamburger]{position:static !important;margin-right:.3rem !important;}'
                 + '.customTabsPhoneMore[hidden]{display:none !important;}'
                 + 'html.customTabsSignedOut .MuiAppBar-root [id^="je-native-tab-link"]:not(#customTabs):not(#customTabs){display:none !important;}'
+                // KefinTweaks' desktop menu, which lists the libraries,
+                + 'html.customTabsSignedOut .MuiAppBar-root [data-kefin-desktop-hamburger]:not(#customTabs):not(#customTabs){display:none !important;}'
+                // and tabs other scripts added to the bar; the logo's link stays
+                + 'html.customTabsSignedOut .MuiAppBar-root .MuiToolbar-root > .MuiStack-root > a:not([href="#/"]):not(#customTabs):not(#customTabs){display:none !important;}'
                 // Jellyfin's own look for icon buttons is on generated class names, so
                 // without this the button is a plain white box unless the server's
                 // custom CSS or a skin styles it. :where() lets any of those win.
@@ -362,8 +367,50 @@ if (typeof window.customTabsPlugin == 'undefined') {
         // doesn't clear them away on sign-out. They are only hidden: it uses the same
         // ones again after the next sign-in
         updateSignedOut: function() {
-            document.documentElement.classList.toggle('customTabsSignedOut',
-                /^#?\/?(login|selectserver|addserver|forgotpassword|wizard|startup)/i.test(window.location.hash));
+            const signInPage = /^#?\/?(login|selectserver|addserver|forgotpassword|wizard|startup)/i.test(window.location.hash);
+            document.documentElement.classList.toggle('customTabsSignedOut', signInPage);
+            if (signInPage && !this.hasSavedSignIn()) {
+                this.forgetSettings();
+            }
+        },
+
+        // Whether this browser still holds a sign-in. While a page starts, the
+        // user isn't known yet although there is one, so this looks at what
+        // Jellyfin saved.
+        hasSavedSignIn: function() {
+            if (this.isAuthenticated()) {
+                return true;
+            }
+            try {
+                const saved = JSON.parse(window.localStorage.getItem('jellyfin_credentials') || 'null');
+                return ((saved && saved.Servers) || []).some((server) => !!server.AccessToken);
+            } catch (e) {
+                return false;
+            }
+        },
+
+        // Signed out: nothing about the tabs, icons or user menu stays behind in
+        // this browser or in the page. The next sign-in loads it from the server.
+        forgetSettings: function() {
+            try {
+                [this.bootKey, this.revealIconsKey, this.revealIconsKey + '.miss', this.headerIconsStorageKey, 'customTabs.userMenu']
+                    .forEach((key) => window.localStorage.removeItem(key));
+            } catch (e) {
+                // storage blocked: nothing was saved either
+            }
+            if (!this.configs && !this.configPromise) {
+                return;
+            }
+            this.stopModernObserver();
+            this.removeInjectedTabs();
+            document.querySelectorAll('.customTabsUserMenuTab').forEach((el) => {
+                if (el.__ctUserMenuTab !== undefined) {
+                    el.remove();
+                }
+            });
+            this.configs = null;
+            this.configPromise = null;
+            this.applyTabOrder({});
         },
 
         resetPhoneMore: function() {
@@ -1389,6 +1436,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 this.getJson('CustomTabs/Order').catch(() => undefined)
             ]).then(([configs, order]) => {
                 configs = configs || [];
+                if (!this.hasSavedSignIn()) {
+                    return []; // signed out while this was loading
+                }
                 if (!boot) {
                     this.configs = configs;
                     this.applyTabOrder(order);
@@ -2392,8 +2442,15 @@ if (typeof window.customTabsPlugin == 'undefined') {
             document.querySelectorAll('[id^="customTabButton_"], [id^="customTabDrawerButton_"], [id^="customTabHeaderButton_"]')
                 .forEach((element) => element.remove());
 
-            document.querySelectorAll('[id^="customTab_"]')
-                .forEach((element) => element.remove());
+            // The older layout's home page comes with an empty place for each tab,
+            // which it needs to switch between them: those are only emptied
+            document.querySelectorAll('[id^="customTab_"]').forEach((element) => {
+                if (element.classList.contains('pageTabContent')) {
+                    element.textContent = '';
+                } else {
+                    element.remove();
+                }
+            });
 
             const main = document.querySelector('main');
             if (main) {
@@ -4117,6 +4174,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const index = parseInt(tabContentId.replace('customTab_', ''), 10);
             const contentDiv = document.createElement('div');
             contentDiv.id = tabContentId;
+            contentDiv.className = 'tabContent pageTabContent';
             contentDiv.setAttribute('data-index', index + 2);
 
             const anchor = document.getElementById('favoritesTab');

@@ -7,6 +7,8 @@ namespace Jellyfin.Plugin.CustomTabs.Helpers
 {
     public static class TransformationPatches
     {
+        private const int TabPlaceStep = 20;
+
         public static string IndexHtml(PatchRequestPayload payload)
         {
             Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"{typeof(CustomTabsPlugin).Namespace}.Inject.addCustomTabs.js")!;
@@ -27,8 +29,12 @@ namespace Jellyfin.Plugin.CustomTabs.Helpers
 
                 string tabTemplate = reader.ReadToEnd();
                 string finalReplacement = "";
+                // Anyone can fetch this file before signing in, so it must not
+                // show how many tabs there are: always the same number of empty
+                // places (more only in whole steps).
                 int enabledTabCount = CustomTabsPlugin.Instance.Configuration.GetEnabledTabs().Length;
-                for (int i = 0; i < enabledTabCount; ++i)
+                int places = Math.Max(1, (enabledTabCount + TabPlaceStep - 1) / TabPlaceStep) * TabPlaceStep;
+                for (int i = 0; i < places; ++i)
                 {
                     finalReplacement += tabTemplate
                         .Replace("{{tab_id}}", $"customTab_{i}")
