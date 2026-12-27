@@ -45,6 +45,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
             if (!this.isAuthenticated()) {
                 console.debug('CustomTabs: No authenticated user, skipping');
+                this.updateSignedOut();
                 this.removeInjectedTabs();
                 return;
             }
@@ -191,7 +192,12 @@ if (typeof window.customTabsPlugin == 'undefined') {
         // on the right. Each icon stays in the header, out of sight, and its menu
         // row clicks it (as the user-menu icons do), so other plugins' buttons keep
         // working. It runs on load, on resize and when the icon row changes; there
-        // is no timer loop.
+        // is no timer loop. On wider screens every icon stays in the row and "More"
+        // only appears when they don't fit beside the tabs.
+        // Icons come and go by being added, or by plugins switching them on
+        // (Jellyfin Enhanced marks its row data-ready once its icons may show)
+        phoneMoreWatchFor: { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-ready', 'class'] },
+
         startPhoneMore: function() {
             if (this.phoneMoreStarted || !document.head) {
                 return;
@@ -203,12 +209,39 @@ if (typeof window.customTabsPlugin == 'undefined') {
             style.textContent = '@media (max-width:480px){'
                 + 'html.customTabsPhone.customTabsPhone .MuiAppBar-root .MuiToolbar-root>.customTabsPhoneGroup,'
                 + 'html.customTabsPhone.customTabsPhone .MuiAppBar-root .MuiToolbar-root>.customTabsPhoneGroup :is(div,span){gap:8px !important;}'
-                + '.customTabsPhoneHidden.customTabsPhoneHidden.customTabsPhoneHidden{position:absolute !important;right:0 !important;top:0 !important;'
+                + '}'
+                // Some icons animate every change, their size included: not while they
+                // are being measured or folded away
+                + '.customTabsMeasuring.customTabsMeasuring.customTabsMeasuring *{transition:none !important;}'
+                + '.customTabsPhoneHidden.customTabsPhoneHidden.customTabsPhoneHidden{transition:none !important;position:absolute !important;right:0 !important;top:0 !important;'
                 + 'width:1px !important;height:1px !important;min-width:0 !important;min-height:0 !important;margin:0 !important;padding:0 !important;'
                 + 'opacity:0 !important;pointer-events:none !important;overflow:hidden !important;}'
-                + '}'
+                // Jellyfin Enhanced folds its own icons into a second "more" button by
+                // its own measurements. With both at work, which icons showed changed
+                // from one load to the next. Here its icons stay in the row and its
+                // button is out of sight, so the one More menu holds everything.
+                // (Its button's display is set inline, so it is made tiny instead.)
+                + 'html.customTabsFold.customTabsFold .customTabsPhoneGroup .je-header-overflowed.je-header-overflowed:not(.customTabsPhoneHidden):not(.customTabsInUserMenu){'
+                + 'position:relative !important;visibility:visible !important;pointer-events:auto !important;inset-inline-start:auto;top:auto;}'
+                + 'html.customTabsFold.customTabsFold .MuiAppBar-root .MuiToolbar-root .customTabsPhoneGroup #je-header-launcher{position:absolute !important;right:0 !important;top:0 !important;'
+                + 'width:1px !important;height:1px !important;min-width:0 !important;min-height:0 !important;margin:0 !important;padding:0 !important;'
+                + 'opacity:0 !important;visibility:hidden !important;pointer-events:none !important;overflow:hidden !important;}'
+                // KefinTweaks pins its desktop menu button to the window's corner, on top of
+                // the logo unless the header leaves room for it: see clearMenuButton
+                + 'html.customTabsMenuInline .MuiToolbar-root>button[data-kefin-desktop-hamburger]{position:static !important;margin-right:.3rem !important;}'
                 + '.customTabsPhoneMore[hidden]{display:none !important;}'
-                + '#customTabsPhoneMoreMenu{position:fixed;z-index:1500;right:8px;min-width:12rem;max-width:calc(100vw - 16px);padding:.35rem;'
+                + 'html.customTabsSignedOut .MuiAppBar-root [id^="je-native-tab-link"]:not(#customTabs):not(#customTabs){display:none !important;}'
+                // KefinTweaks' desktop menu, which lists the libraries,
+                + 'html.customTabsSignedOut .MuiAppBar-root [data-kefin-desktop-hamburger]:not(#customTabs):not(#customTabs){display:none !important;}'
+                // and tabs other scripts added to the bar; the logo's link stays
+                + 'html.customTabsSignedOut .MuiAppBar-root .MuiToolbar-root > .MuiStack-root > a:not([href="#/"]):not(#customTabs):not(#customTabs){display:none !important;}'
+                // Jellyfin's own look for icon buttons is on generated class names, so
+                // without this the button is a plain white box unless the server's
+                // custom CSS or a skin styles it. :where() lets any of those win.
+                + ':where(.customTabsPhoneMore){display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;box-sizing:border-box;'
+                + 'margin:0;padding:12px;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}'
+                + ':where(.customTabsPhoneMore svg){display:block;width:1.5rem;height:1.5rem;fill:currentColor;}'
+                + '#customTabsPhoneMoreMenu{position:fixed;z-index:1500;right:8px;min-width:12rem;max-width:calc(100vw - 16px);padding:.35rem;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;'
                 + 'border-radius:1rem;border:1px solid rgba(255,255,255,.1);color:#fff;'
                 + 'background:color-mix(in srgb,var(--theme-background-colour,#101010) 94%,transparent);'
                 + 'backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 12px 32px -8px rgba(0,0,0,.7);}'
@@ -222,6 +255,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 window.clearTimeout(this.phoneMoreTimer);
                 this.phoneMoreTimer = window.setTimeout(() => this.layoutPhoneMore(), 200);
             };
+            this.phoneMoreRun = run;
             window.addEventListener('resize', run);
             window.addEventListener('orientationchange', run);
             // One listener for the page, so a copy of the button made by another script still works
@@ -243,8 +277,28 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 if (this.phoneMoreObserver) {
                     this.phoneMoreObserver.disconnect();
                 }
-                this.phoneMoreObserver = new MutationObserver(run);
-                this.phoneMoreObserver.observe(toolbar, { childList: true, subtree: true });
+                this.phoneMoreObserver = new MutationObserver((changes) => {
+                    // Jellyfin rewrites a button's classes when its page opens (Search, for
+                    // one), which brought folded, hidden and moved icons back into the row.
+                    // Other class changes are of no interest here
+                    const lost = (change) => {
+                        const el = change.target;
+                        const own = ((this.iconClasses && this.iconClasses.get(el)) || [])
+                            .filter((name) => !el.classList.contains(name));
+                        // Even an add that changes nothing counts as a change, and would loop
+                        if (own.length) {
+                            el.classList.add(...own);
+                        }
+                        return own.length > 0 || ((this.phoneMoreHidden || []).indexOf(el) !== -1
+                            && !el.classList.contains('customTabsPhoneHidden'));
+                    };
+                    if (changes.filter((change) => change.attributeName === 'class').map(lost).some(Boolean)) {
+                        this.layoutPhoneMore();
+                    } else if (changes.some((change) => change.attributeName !== 'class')) {
+                        run();
+                    }
+                });
+                this.phoneMoreObserver.observe(toolbar, this.phoneMoreWatchFor);
                 run();
                 return true;
             };
@@ -260,8 +314,107 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
         },
 
+        // Jellyfin (React) keeps its own list of the header's elements. If another
+        // script has moved or removed one, React's next change beside it, such as
+        // when the window is resized and tabs come and go, fails with an error and
+        // the whole page goes blank. Those calls are completed here instead of
+        // failing. Only calls that were certain to fail are touched, and only for
+        // elements React made, so with nothing out of place this does nothing.
+        startDomGuard: function() {
+            const proto = window.Node && window.Node.prototype;
+            if (this.domGuardStarted || !proto) {
+                return;
+            }
+            this.domGuardStarted = true;
+
+            const fromReact = (node) => !!node && Object.keys(node).some((key) => key.indexOf('__react') === 0);
+            const report = (what) => {
+                if (!this.domGuardReported) {
+                    this.domGuardReported = true;
+                    console.warn(`CustomTabs: kept the page from going blank (${what} of an element another script had moved)`);
+                }
+            };
+
+            const removeChild = proto.removeChild;
+            proto.removeChild = function(child) {
+                if (child && child.parentNode !== this && child.nodeType && fromReact(child) && fromReact(this)) {
+                    report('removal');
+                    if (child.parentNode) {
+                        removeChild.call(child.parentNode, child);
+                    }
+                    return child;
+                }
+                return removeChild.apply(this, arguments);
+            };
+
+            const insertBefore = proto.insertBefore;
+            proto.insertBefore = function(node, reference) {
+                if (reference && reference.parentNode !== this && reference.nodeType && fromReact(node) && fromReact(this)) {
+                    report('adding in front');
+                    // Wrapped by another script: in front of the wrapper. Gone: at the end
+                    let place = reference;
+                    while (place && place.parentNode !== this) {
+                        place = place.parentNode;
+                    }
+                    return insertBefore.call(this, node, place && !node.contains(place) ? place : null);
+                }
+                return insertBefore.apply(this, arguments);
+            };
+        },
+
+        // Signed out, the header must not keep icons that need an account. The saved
+        // icon order takes Jellyfin Enhanced's icons out of their group, and it then
+        // doesn't clear them away on sign-out. They are only hidden: it uses the same
+        // ones again after the next sign-in
+        updateSignedOut: function() {
+            const signInPage = /^#?\/?(login|selectserver|addserver|forgotpassword|wizard|startup)/i.test(window.location.hash);
+            document.documentElement.classList.toggle('customTabsSignedOut', signInPage);
+            if (signInPage && !this.hasSavedSignIn()) {
+                this.forgetSettings();
+            }
+        },
+
+        // Whether this browser still holds a sign-in. While a page starts, the
+        // user isn't known yet although there is one, so this looks at what
+        // Jellyfin saved.
+        hasSavedSignIn: function() {
+            if (this.isAuthenticated()) {
+                return true;
+            }
+            try {
+                const saved = JSON.parse(window.localStorage.getItem('jellyfin_credentials') || 'null');
+                return ((saved && saved.Servers) || []).some((server) => !!server.AccessToken);
+            } catch (e) {
+                return false;
+            }
+        },
+
+        // Signed out: nothing about the tabs, icons or user menu stays behind in
+        // this browser or in the page. The next sign-in loads it from the server.
+        forgetSettings: function() {
+            try {
+                [this.bootKey, this.revealIconsKey, this.revealIconsKey + '.miss', this.headerIconsStorageKey, 'customTabs.userMenu']
+                    .forEach((key) => window.localStorage.removeItem(key));
+            } catch (e) {
+                // storage blocked: nothing was saved either
+            }
+            if (!this.configs && !this.configPromise) {
+                return;
+            }
+            this.stopModernObserver();
+            this.removeInjectedTabs();
+            document.querySelectorAll('.customTabsUserMenuTab').forEach((el) => {
+                if (el.__ctUserMenuTab !== undefined) {
+                    el.remove();
+                }
+            });
+            this.configs = null;
+            this.configPromise = null;
+            this.applyTabOrder({});
+        },
+
         resetPhoneMore: function() {
-            document.documentElement.classList.remove('customTabsPhone');
+            document.documentElement.classList.remove('customTabsPhone', 'customTabsFold');
             document.querySelectorAll('.customTabsPhoneHidden').forEach((el) => el.classList.remove('customTabsPhoneHidden'));
             document.querySelectorAll('.customTabsPhoneGroup').forEach((el) => el.classList.remove('customTabsPhoneGroup'));
             const more = document.querySelector('.customTabsPhoneMore');
@@ -287,8 +440,12 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.updateAdminFlag();
             const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
             const phone = toolbar && window.innerWidth <= 480 && !toolbar.querySelector(':scope > .MuiStack-root');
-            const group = phone && Array.from(toolbar.children).find((c) => c.tagName === 'DIV'
-                && !c.querySelector('.MuiAvatar-root') && c.querySelector('button, a[href]'));
+            // The dashboard's own header has few icons and is left alone
+            const groups = toolbar ? Array.from(toolbar.children).filter((c) => c.tagName === 'DIV'
+                && !c.matches('.MuiStack-root') && !c.querySelector('.MuiAvatar-root, .kefinTweaks-breadcrumbs')
+                && c.querySelector('button, a[href]')) : [];
+            const group = toolbar && toolbar.querySelector('.MuiAvatar-root')
+                ? groups.find((c) => c.classList.contains('customTabsIconGroup')) || groups[0] : null;
             if (!group) {
                 this.resetPhoneMore();
                 return;
@@ -298,8 +455,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 this.phoneMoreObserver.disconnect();
             }
             const root = document.documentElement;
-            root.classList.add('customTabsPhone');
-            group.classList.add('customTabsPhoneGroup');
+            root.classList.toggle('customTabsPhone', phone);
+            root.classList.add('customTabsFold');
+            this.clearMenuButton(toolbar);
+            group.classList.add('customTabsPhoneGroup', 'customTabsMeasuring');
             group.querySelectorAll('.customTabsPhoneHidden').forEach((el) => el.classList.remove('customTabsPhoneHidden'));
 
             // Another script can copy header buttons, copies of this one included: keep one
@@ -319,17 +478,14 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     + '<path fill="currentColor" d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"></path></svg>';
                 group.insertBefore(more, group.firstChild);
             }
+            more.hidden = false;
+            const moreWidth = more.offsetWidth;
             more.hidden = true;
 
             const items = this.phoneIconItems(group);
-            const width = items.length ? items[0].getBoundingClientRect().width : 0;
-            const gap = 8;
-            // Room between the middle of the screen and the profile picture
-            // (a button has space around its icon and the row ends at the avatar, so a little more than the middle is allowed)
-            const room = group.getBoundingClientRect().right - window.innerWidth / 2 + 20;
-            const fit = width ? Math.floor((room + gap) / (width + gap)) : items.length;
-            if (items.length > fit && fit >= 2) {
-                const hidden = items.slice(0, items.length - (fit - 1));
+            const keep = phone ? this.phoneIconsToKeep(group, items, more, moreWidth) : this.wideIconsToKeep(toolbar, group, items, more);
+            if (items.length - keep > 0) {
+                const hidden = items.slice(0, items.length - keep);
                 hidden.forEach((el) => el.classList.add('customTabsPhoneHidden'));
                 more.hidden = false;
                 this.phoneMoreHidden = hidden;
@@ -348,9 +504,113 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 this.closePhoneMore();
             }
 
+            // Reading a size applies the changes before animations are allowed again
+            void group.offsetWidth;
+            group.classList.remove('customTabsMeasuring');
+
             if (this.phoneMoreObserver && this.phoneMoreWatched) {
-                this.phoneMoreObserver.observe(this.phoneMoreWatched, { childList: true, subtree: true });
+                this.phoneMoreObserver.observe(this.phoneMoreWatched, this.phoneMoreWatchFor);
             }
+            // The last icon always stays in the row
+            this.watchPhoneSizes([group].concat(items.slice(-1)));
+        },
+
+        // How many icons stay in the row on a phone, counted from the right
+        phoneIconsToKeep: function(group, items, more, moreWidth) {
+            const gap = 8;
+            // Icons differ in size (plugins and skins each set their own), so add up the
+            // real widths from the right instead of taking one icon's width for all
+            const widths = items.map((el) => el.offsetWidth);
+            // With every icon showing, a full row pushes the profile picture sideways, so
+            // the row's end is only where it belongs once the icons are out of the way
+            items.forEach((el) => el.classList.add('customTabsPhoneHidden'));
+            more.hidden = false;
+            // Room between the middle of the screen and the profile picture (a button has
+            // space around its icon, so a little more than the middle is allowed)
+            const room = group.getBoundingClientRect().right - window.innerWidth / 2 + 20;
+            more.hidden = true;
+            items.forEach((el) => el.classList.remove('customTabsPhoneHidden'));
+            if (widths.reduce((sum, w) => sum + w + gap, -gap) <= room) {
+                return items.length;
+            }
+            let used = moreWidth;
+            let keep = 0;
+            while (keep < items.length && used + gap + widths[items.length - 1 - keep] <= room) {
+                used += gap + widths[items.length - 1 - keep];
+                keep++;
+            }
+            // Always leave one icon beside the More button
+            return Math.max(keep, 1);
+        },
+
+        // The same on wider screens: as many as fit between the tabs and the profile picture
+        wideIconsToKeep: function(toolbar, group, items, more) {
+            const left = Math.max(0, ...Array.from(toolbar.querySelectorAll(':scope > button, :scope > a, :scope > .MuiStack-root > *'))
+                .filter((el) => el.offsetWidth > 4 && !el.querySelector('.MuiAvatar-root'))
+                .map((el) => el.getBoundingClientRect().right));
+            // On pages with breadcrumbs the header may wrap: icons that don't fit
+            // drop to a second row instead of running over the tabs
+            const leadItem = toolbar.querySelector(':scope > .MuiStack-root, :scope > button');
+            const sameRow = (a, b) => a.top < b.bottom && a.bottom > b.top;
+            const fits = (first) => {
+                const box = group.getBoundingClientRect();
+                const lead = leadItem && leadItem.offsetWidth ? leadItem.getBoundingClientRect() : null;
+                if (lead && (!sameRow(lead, box) || !sameRow(lead, toolbar.querySelector('.MuiAvatar-root').getBoundingClientRect()))) {
+                    return false;
+                }
+                const row = toolbar.getBoundingClientRect();
+                const last = toolbar.querySelector('.MuiAvatar-root').getBoundingClientRect();
+                const start = first.getBoundingClientRect().left;
+                return start >= left - 1 && start >= box.left - 1 && group.scrollWidth <= group.clientWidth + 1
+                    && items[items.length - 1].getBoundingClientRect().right <= last.left + 2 && last.right <= row.right + 1;
+            };
+            if (!items.length || fits(items[0])) {
+                return items.length;
+            }
+            more.hidden = false;
+            let keep = items.length;
+            while (keep > 1) {
+                items[items.length - keep].classList.add('customTabsPhoneHidden');
+                keep--;
+                if (fits(more)) {
+                    break;
+                }
+            }
+            more.hidden = true;
+            items.forEach((el) => el.classList.remove('customTabsPhoneHidden'));
+            return keep;
+        },
+
+        clearMenuButton: function(toolbar) {
+            const button = toolbar.querySelector(':scope > button[data-kefin-desktop-hamburger]');
+            const next = toolbar.querySelector(':scope > .MuiStack-root > *');
+            if (!button || !next || !button.offsetWidth || !next.offsetWidth) {
+                return;
+            }
+            const a = button.getBoundingClientRect();
+            const b = next.getBoundingClientRect();
+            if (a.right > b.left + 2 && a.left < b.right && a.bottom > b.top && a.top < b.bottom) {
+                document.documentElement.classList.add('customTabsMenuInline');
+            }
+        },
+
+        // A skin or custom CSS that loads late, or is switched while the page is open,
+        // changes the icons' size without changing the row's elements: fit again then.
+        // The layout gives the same result for the same sizes, so this settles at once.
+        watchPhoneSizes: function(elements) {
+            if (typeof ResizeObserver === 'undefined') {
+                return;
+            }
+            const old = this.phoneMoreSized || [];
+            if (old.length === elements.length && old.every((el, i) => el === elements[i])) {
+                return;
+            }
+            if (this.phoneMoreSizes) {
+                this.phoneMoreSizes.disconnect();
+            }
+            this.phoneMoreSizes = new ResizeObserver(() => this.phoneMoreRun());
+            elements.forEach((el) => this.phoneMoreSizes.observe(el));
+            this.phoneMoreSized = elements;
         },
 
         closePhoneMore: function() {
@@ -384,6 +644,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
             menu.setAttribute('role', 'menu');
             const rect = more.getBoundingClientRect();
             menu.style.top = (rect.bottom + 6) + 'px';
+            // A phone held sideways is lower than a long list: it scrolls
+            menu.style.maxHeight = `calc(100vh - ${Math.round(rect.bottom + 14)}px)`;
 
             entries.forEach((entry) => {
                 const row = document.createElement('button');
@@ -420,6 +682,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 menu.appendChild(row);
             });
             document.body.appendChild(menu);
+            if (window.innerWidth > 480) {
+                // Under the button, but never past the window's edges
+                menu.style.right = Math.max(8, Math.min(window.innerWidth - rect.right, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+            }
             more.setAttribute('aria-expanded', 'true');
 
             this.phoneMoreDismiss = (e) => {
@@ -1170,6 +1436,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 this.getJson('CustomTabs/Order').catch(() => undefined)
             ]).then(([configs, order]) => {
                 configs = configs || [];
+                if (!this.hasSavedSignIn()) {
+                    return []; // signed out while this was loading
+                }
                 if (!boot) {
                     this.configs = configs;
                     this.applyTabOrder(order);
@@ -2173,8 +2442,15 @@ if (typeof window.customTabsPlugin == 'undefined') {
             document.querySelectorAll('[id^="customTabButton_"], [id^="customTabDrawerButton_"], [id^="customTabHeaderButton_"]')
                 .forEach((element) => element.remove());
 
-            document.querySelectorAll('[id^="customTab_"]')
-                .forEach((element) => element.remove());
+            // The older layout's home page comes with an empty place for each tab,
+            // which it needs to switch between them: those are only emptied
+            document.querySelectorAll('[id^="customTab_"]').forEach((element) => {
+                if (element.classList.contains('pageTabContent')) {
+                    element.textContent = '';
+                } else {
+                    element.remove();
+                }
+            });
 
             const main = document.querySelector('main');
             if (main) {
@@ -2483,7 +2759,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + '.customTabHeaderButton .customTabImage{height:24px;max-width:48px;display:block;}'
                 + '.customTabHeaderButton .customTabLabel{font-size:.875rem;white-space:nowrap;}'
                 + '.customTabHeaderButton[aria-current="page"]{background-color:rgba(255,255,255,.12);}'
-                + '.customTabsHidden,.customTabsEmptyWrapper,.customTabsMenuHidden,.customTabsMenuDup{display:none !important;}'
+                // Jellyfin Enhanced gives its header buttons a display of their own, by
+                // id and with !important, which brought switched-off icons back. The
+                // :not(#...) matches everything and only makes this rule the stronger one
+                + '.customTabsHidden:not(#customTabs):not(#customTabs),.customTabsEmptyWrapper,.customTabsMenuHidden,.customTabsMenuDup{display:none !important;}'
                 // Header icons moved to the user menu stay clickable by script and
                 // sit at the header's right edge, so their popups open there.
                 // Repeated class beats themes that size every header button.
@@ -2762,6 +3041,14 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     });
                 }
             });
+            // Remembered, so they can go straight back if a redraw drops them
+            this.iconClasses = new Map();
+            items.forEach((item) => [item].concat(this.headerControlsIn(item)).forEach((el) => {
+                const own = ['customTabsHidden', 'customTabsInUserMenu'].filter((name) => el.classList.contains(name));
+                if (own.length) {
+                    this.iconClasses.set(el, own);
+                }
+            }));
 
             // Icons inside the tab bar never belong there: Jellyfin Enhanced
             // puts its tray at the start of it, before the logo, because it
@@ -3489,7 +3776,11 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     const box = el.getBoundingClientRect();
                     return box.top < line.bottom && box.bottom > line.top;
                 };
-                const last = others.slice().reverse().find(onTopRow);
+                // The icons belong on the top row too. While they don't fit (see
+                // wideIconsToKeep) they can drop below it for a moment, and moving
+                // the user menu away from them then would keep them there
+                const last = others.slice().reverse()
+                    .find((el) => onTopRow(el) || el.classList.contains('customTabsIconGroup'));
                 if (last) {
                     let previous = top.previousElementSibling;
                     while (previous && !shown(previous)) {
@@ -3883,6 +4174,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const index = parseInt(tabContentId.replace('customTab_', ''), 10);
             const contentDiv = document.createElement('div');
             contentDiv.id = tabContentId;
+            contentDiv.className = 'tabContent pageTabContent';
             contentDiv.setAttribute('data-index', index + 2);
 
             const anchor = document.getElementById('favoritesTab');
@@ -3936,6 +4228,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
     // A single handler for all navigation-style events
     const handleNavigation = () => {
         console.debug('CustomTabs: Navigation detected, re-initializing after delay');
+        window.customTabsPlugin.updateSignedOut();
         // Delay helps ensure the DOM has settled after navigation
         setTimeout(() => {
             window.customTabsPlugin.init();
@@ -3991,6 +4284,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
         }
     });
 
+    window.customTabsPlugin.startDomGuard();
+    window.customTabsPlugin.updateSignedOut();
+    window.addEventListener('hashchange', () => window.customTabsPlugin.updateSignedOut());
     window.customTabsPlugin.startServerName();
     window.customTabsPlugin.startLogoHome();
     window.customTabsPlugin.startPhoneMore();
