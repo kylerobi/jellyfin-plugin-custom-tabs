@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-custom-tabs/main/src/logo.png",
     "versions": [
       {
+        "version": "1.1.1.0",
+        "changelog": "- Header icons that do not fit go into one More menu, the same at every window width and on every page. Hidden icons no longer come back.\n- Fixes the page going blank when the window is resized while another script moves header elements.\n- Fixes all custom tabs showing at once on the home page in the TV and older layouts.\n- Privacy: tab names, links and menu entries are cleared from the browser when you sign out, and people who are not signed in can no longer see how many custom tabs there are.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-custom-tabs/releases/download/v1.1.1/custom-tabs_1.1.1.0.zip",
+        "checksum": "32c70cc2098b482e791572095b027cdd",
+        "timestamp": "2026-12-27T15:58:54Z"
+      },
+      {
         "version": "1.1.0.0",
         "changelog": "New: edit the whole user menu (sections, order, names, icons, your own links) and hide entries that appear twice. Custom tabs and header icons can be shown in the user menu. New: tabs fill the header before the More menu is used, and phones get a More menu for header icons. The header fades in once it is ready, with no blinking tabs or second reload. Fixed: KefinTweaks tabs disappearing, and Jellyfin Enhanced buttons landing on the breadcrumbs. The settings page is split into sections.",
         "targetAbi": "12.0.0.0",
