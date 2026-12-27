@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-custom-tabs/main/src/logo.png",
     "versions": [
       {
+        "version": "1.1.0.0",
+        "changelog": "New: edit the whole user menu (sections, order, names, icons, your own links) and hide entries that appear twice. Custom tabs and header icons can be shown in the user menu. New: tabs fill the header before the More menu is used, and phones get a More menu for header icons. The header fades in once it is ready, with no blinking tabs or second reload. Fixed: KefinTweaks tabs disappearing, and Jellyfin Enhanced buttons landing on the breadcrumbs. The settings page is split into sections.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-custom-tabs/releases/download/v1.1.0/custom-tabs_1.1.0.0.zip",
+        "checksum": "2d6fc03ea2ac266f0965f0bfba8d1a2c",
+        "timestamp": "2026-12-27T00:23:20Z"
+      },
+      {
         "version": "1.0.2.0",
         "changelog": "- Fixes tabs being saved twice (and shown twice in the header) after the settings page was opened again. Existing duplicates are removed automatically.",
         "targetAbi": "12.0.0.0",
