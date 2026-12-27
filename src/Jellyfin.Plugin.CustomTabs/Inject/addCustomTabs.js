@@ -192,6 +192,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
         // row clicks it (as the user-menu icons do), so other plugins' buttons keep
         // working. It runs on load, on resize and when the icon row changes; there
         // is no timer loop.
+        // Icons come and go by being added, or by plugins switching them on
+        // (Jellyfin Enhanced marks its row data-ready once its icons may show)
+        phoneMoreWatchFor: { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-ready'] },
+
         startPhoneMore: function() {
             if (this.phoneMoreStarted || !document.head) {
                 return;
@@ -206,8 +210,24 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + '.customTabsPhoneHidden.customTabsPhoneHidden.customTabsPhoneHidden{position:absolute !important;right:0 !important;top:0 !important;'
                 + 'width:1px !important;height:1px !important;min-width:0 !important;min-height:0 !important;margin:0 !important;padding:0 !important;'
                 + 'opacity:0 !important;pointer-events:none !important;overflow:hidden !important;}'
+                // Jellyfin Enhanced folds its own icons into a second "more" button by
+                // its own measurements. With both at work, which icons showed changed
+                // from one load to the next. Here its icons stay in the row and its
+                // button is out of sight, so the one More menu holds everything.
+                // (Its button's display is set inline, so it is made tiny instead.)
+                + 'html.customTabsPhone.customTabsPhone .customTabsPhoneGroup .je-header-overflowed.je-header-overflowed:not(.customTabsPhoneHidden):not(.customTabsInUserMenu){'
+                + 'position:relative !important;visibility:visible !important;pointer-events:auto !important;inset-inline-start:auto;top:auto;}'
+                + 'html.customTabsPhone.customTabsPhone .MuiAppBar-root .MuiToolbar-root .customTabsPhoneGroup #je-header-launcher{position:absolute !important;right:0 !important;top:0 !important;'
+                + 'width:1px !important;height:1px !important;min-width:0 !important;min-height:0 !important;margin:0 !important;padding:0 !important;'
+                + 'opacity:0 !important;visibility:hidden !important;pointer-events:none !important;overflow:hidden !important;}'
                 + '}'
                 + '.customTabsPhoneMore[hidden]{display:none !important;}'
+                // Jellyfin's own look for icon buttons is on generated class names, so
+                // without this the button is a plain white box unless the server's
+                // custom CSS or a skin styles it. :where() lets any of those win.
+                + ':where(.customTabsPhoneMore){display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;box-sizing:border-box;'
+                + 'margin:0;padding:12px;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}'
+                + ':where(.customTabsPhoneMore svg){display:block;width:1.5rem;height:1.5rem;fill:currentColor;}'
                 + '#customTabsPhoneMoreMenu{position:fixed;z-index:1500;right:8px;min-width:12rem;max-width:calc(100vw - 16px);padding:.35rem;'
                 + 'border-radius:1rem;border:1px solid rgba(255,255,255,.1);color:#fff;'
                 + 'background:color-mix(in srgb,var(--theme-background-colour,#101010) 94%,transparent);'
@@ -222,6 +242,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 window.clearTimeout(this.phoneMoreTimer);
                 this.phoneMoreTimer = window.setTimeout(() => this.layoutPhoneMore(), 200);
             };
+            this.phoneMoreRun = run;
             window.addEventListener('resize', run);
             window.addEventListener('orientationchange', run);
             // One listener for the page, so a copy of the button made by another script still works
@@ -244,7 +265,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     this.phoneMoreObserver.disconnect();
                 }
                 this.phoneMoreObserver = new MutationObserver(run);
-                this.phoneMoreObserver.observe(toolbar, { childList: true, subtree: true });
+                this.phoneMoreObserver.observe(toolbar, this.phoneMoreWatchFor);
                 run();
                 return true;
             };
@@ -319,17 +340,38 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     + '<path fill="currentColor" d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"></path></svg>';
                 group.insertBefore(more, group.firstChild);
             }
+            more.hidden = false;
+            const moreWidth = more.offsetWidth;
             more.hidden = true;
 
             const items = this.phoneIconItems(group);
-            const width = items.length ? items[0].getBoundingClientRect().width : 0;
             const gap = 8;
             // Room between the middle of the screen and the profile picture
             // (a button has space around its icon and the row ends at the avatar, so a little more than the middle is allowed)
+            // Icons differ in size (plugins and skins each set their own), so add up the
+            // real widths from the right instead of taking one icon's width for all
+            const widths = items.map((el) => el.offsetWidth);
+            // With every icon showing, a full row pushes the profile picture sideways, so
+            // the row's end is only where it belongs once the icons are out of the way
+            items.forEach((el) => el.classList.add('customTabsPhoneHidden'));
+            more.hidden = false;
             const room = group.getBoundingClientRect().right - window.innerWidth / 2 + 20;
-            const fit = width ? Math.floor((room + gap) / (width + gap)) : items.length;
-            if (items.length > fit && fit >= 2) {
-                const hidden = items.slice(0, items.length - (fit - 1));
+            more.hidden = true;
+            items.forEach((el) => el.classList.remove('customTabsPhoneHidden'));
+            const total = widths.reduce((sum, w) => sum + w + gap, -gap);
+            let keep = items.length;
+            if (total > room) {
+                let used = moreWidth;
+                keep = 0;
+                while (keep < items.length && used + gap + widths[items.length - 1 - keep] <= room) {
+                    used += gap + widths[items.length - 1 - keep];
+                    keep++;
+                }
+                // Always leave one icon beside the More button
+                keep = Math.max(keep, 1);
+            }
+            if (items.length - keep > 0) {
+                const hidden = items.slice(0, items.length - keep);
                 hidden.forEach((el) => el.classList.add('customTabsPhoneHidden'));
                 more.hidden = false;
                 this.phoneMoreHidden = hidden;
@@ -349,8 +391,29 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
 
             if (this.phoneMoreObserver && this.phoneMoreWatched) {
-                this.phoneMoreObserver.observe(this.phoneMoreWatched, { childList: true, subtree: true });
+                this.phoneMoreObserver.observe(this.phoneMoreWatched, this.phoneMoreWatchFor);
             }
+            // The last icon always stays in the row
+            this.watchPhoneSizes([group].concat(items.slice(-1)));
+        },
+
+        // A skin or custom CSS that loads late, or is switched while the page is open,
+        // changes the icons' size without changing the row's elements: fit again then.
+        // The layout gives the same result for the same sizes, so this settles at once.
+        watchPhoneSizes: function(elements) {
+            if (typeof ResizeObserver === 'undefined') {
+                return;
+            }
+            const old = this.phoneMoreSized || [];
+            if (old.length === elements.length && old.every((el, i) => el === elements[i])) {
+                return;
+            }
+            if (this.phoneMoreSizes) {
+                this.phoneMoreSizes.disconnect();
+            }
+            this.phoneMoreSizes = new ResizeObserver(() => this.phoneMoreRun());
+            elements.forEach((el) => this.phoneMoreSizes.observe(el));
+            this.phoneMoreSized = elements;
         },
 
         closePhoneMore: function() {
