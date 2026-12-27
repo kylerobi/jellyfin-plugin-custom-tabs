@@ -31,12 +31,16 @@ Screenshots are from a stock Jellyfin 12.4 web client with no custom CSS.
   <img src="docs/screenshots/settings.png" width="720" alt="The Custom Tabs settings page: buttons for its sections at the top, a custom tab's card, and the Save button at the bottom">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/user-menu.png" width="720" alt="The User menu section: the order of the entries added to the user menu, the option to hide entries that appear twice, and the option to edit the whole user menu with your own sections and links">
+</p>
+
 ## Installation
 
 ### Prerequisites
-- This plugin is based on Jellyfin Version `10.10.7`
-- The following plugins are required to also be installed, please following their installation guides:
-    - File Transformation (https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) at least v2.2.1.0
+- Jellyfin 12 or newer (for Jellyfin 10.10 or 10.11, use the original author's repository, see below).
+- The following plugin is required, please follow its installation guide first:
+    - File Transformation (https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) at least v2.2.1.0. Without it no tabs are added, and the server log says so.
 
 ### Installation
 1. In Jellyfin, open **Dashboard → Plugins → Repositories**, click **+**, and add:
@@ -136,6 +140,19 @@ A tab named **Anime**, whether a library or a custom tab, shows a cloud icon by 
 ## Custom CSS examples
 
 Custom tabs are normal Jellyfin header tabs, so Jellyfin's Custom CSS (Dashboard → General → Branding) styles them like the built-in ones. [Jellyfin-CSS](https://github.com/kylerobi/Jellyfin-CSS) has an example theme with rounded, blurred pill tabs, and [docs/menus-tabs-and-others.md](https://github.com/kylerobi/Jellyfin-CSS/blob/main/docs/menus-tabs-and-others.md) describes how it styles the tabs and the side menu.
+
+## Compatibility
+
+- **Required:** Jellyfin 12 or newer and [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) (v2.2.1.0 or newer).
+- **Optional plugins:** none are needed. It works next to [KefinTweaks](https://github.com/ranaldsgift/KefinTweaks) (its header tabs and menu are kept), [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced) and the [JavaScript Injector](https://github.com/n00bcodr/Jellyfin-JavaScript-Injector). [Custom Menu Links](https://github.com/kylerobi/jellyfin-plugin-custom-menu-links) adds links to the side menu, which this plugin doesn't.
+- **Tested with:** Jellyfin 12.4 in Docker, with File Transformation 3.0.3.0, Jellyfin Enhanced 12.20.0.0 and KefinTweaks (the main branch of 2026-12-26, default settings). The JavaScript Injector 4.2.0.0 was installed too, but with no scripts in it. Not tested: [KefinTweaks Local](https://github.com/kylerobi/jellyfin-plugin-kefintweaks-local), Media Bar, Plugin Pages, Jellyfin before 12 with this fork.
+
+## Security
+
+- Only administrators can change the tabs, the menu entries and the images. Everyone who can reach the web client gets the result.
+- **A custom tab's HTML runs in every user's browser, with their sign-in.** That includes scripts and iframes you put in a tab. Only paste content you trust, and only give administrator access to people you trust.
+- Uploaded images (PNG, JPEG, GIF, WebP, SVG, ICO, up to 2 MB) are served at `/CustomTabs/Images/...` without signing in, because the web client loads images without sending a sign-in. SVG files are sent with a sandboxing Content-Security-Policy, so scripts inside them don't run. Don't upload anything private.
+- The plugin makes no requests to other servers; an image URL or iframe address you type is loaded by each visitor's browser.
 
 ## Issues
 If you find an issue with any of the sections or usage of the plugin, please open an issue on GitHub. Please make sure to check the closed issues in case your issue has already been resolved, and also make sure to check the other plugins available from me as another plugin may have experienced the same issue.
