@@ -229,6 +229,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // the logo unless the header leaves room for it: see clearMenuButton
                 + 'html.customTabsMenuInline .MuiToolbar-root>button[data-kefin-desktop-hamburger]{position:static !important;margin-right:.3rem !important;}'
                 + '.customTabsPhoneMore[hidden]{display:none !important;}'
+                + 'html.customTabsSignedOut .MuiAppBar-root [id^="je-native-tab-link"]:not(#customTabs):not(#customTabs){display:none !important;}'
                 // Jellyfin's own look for icon buttons is on generated class names, so
                 // without this the button is a plain white box unless the server's
                 // custom CSS or a skin styles it. :where() lets any of those win.
@@ -306,6 +307,63 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 });
                 finder.observe(document.body || document.documentElement, { childList: true, subtree: true });
             }
+        },
+
+        // Jellyfin (React) keeps its own list of the header's elements. If another
+        // script has moved or removed one, React's next change beside it, such as
+        // when the window is resized and tabs come and go, fails with an error and
+        // the whole page goes blank. Those calls are completed here instead of
+        // failing. Only calls that were certain to fail are touched, and only for
+        // elements React made, so with nothing out of place this does nothing.
+        startDomGuard: function() {
+            const proto = window.Node && window.Node.prototype;
+            if (this.domGuardStarted || !proto) {
+                return;
+            }
+            this.domGuardStarted = true;
+
+            const fromReact = (node) => !!node && Object.keys(node).some((key) => key.indexOf('__react') === 0);
+            const report = (what) => {
+                if (!this.domGuardReported) {
+                    this.domGuardReported = true;
+                    console.warn(`CustomTabs: kept the page from going blank (${what} of an element another script had moved)`);
+                }
+            };
+
+            const removeChild = proto.removeChild;
+            proto.removeChild = function(child) {
+                if (child && child.parentNode !== this && child.nodeType && fromReact(child) && fromReact(this)) {
+                    report('removal');
+                    if (child.parentNode) {
+                        removeChild.call(child.parentNode, child);
+                    }
+                    return child;
+                }
+                return removeChild.apply(this, arguments);
+            };
+
+            const insertBefore = proto.insertBefore;
+            proto.insertBefore = function(node, reference) {
+                if (reference && reference.parentNode !== this && reference.nodeType && fromReact(node) && fromReact(this)) {
+                    report('adding in front');
+                    // Wrapped by another script: in front of the wrapper. Gone: at the end
+                    let place = reference;
+                    while (place && place.parentNode !== this) {
+                        place = place.parentNode;
+                    }
+                    return insertBefore.call(this, node, place && !node.contains(place) ? place : null);
+                }
+                return insertBefore.apply(this, arguments);
+            };
+        },
+
+        // Signed out, the header must not keep icons that need an account. The saved
+        // icon order takes Jellyfin Enhanced's icons out of their group, and it then
+        // doesn't clear them away on sign-out. They are only hidden: it uses the same
+        // ones again after the next sign-in
+        updateSignedOut: function() {
+            document.documentElement.classList.toggle('customTabsSignedOut',
+                /^#?\/?(login|selectserver|addserver|forgotpassword|wizard|startup)/i.test(window.location.hash));
         },
 
         resetPhoneMore: function() {
@@ -4112,6 +4170,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
     // A single handler for all navigation-style events
     const handleNavigation = () => {
         console.debug('CustomTabs: Navigation detected, re-initializing after delay');
+        window.customTabsPlugin.updateSignedOut();
         // Delay helps ensure the DOM has settled after navigation
         setTimeout(() => {
             window.customTabsPlugin.init();
@@ -4167,6 +4226,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
         }
     });
 
+    window.customTabsPlugin.startDomGuard();
+    window.customTabsPlugin.updateSignedOut();
+    window.addEventListener('hashchange', () => window.customTabsPlugin.updateSignedOut());
     window.customTabsPlugin.startServerName();
     window.customTabsPlugin.startLogoHome();
     window.customTabsPlugin.startPhoneMore();
