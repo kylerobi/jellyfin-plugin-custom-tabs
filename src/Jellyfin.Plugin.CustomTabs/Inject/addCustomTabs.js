@@ -15,6 +15,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
         hiddenDrawerTabs: [],
         tabOverrides: {},
         hiddenHeaderIcons: [],
+        userMenuHeaderIcons: [],
+        userMenuOrder: [],
         modernObserver: null,
         modernPending: false,
         modernMutating: false,
@@ -142,6 +144,575 @@ if (typeof window.customTabsPlugin == 'undefined') {
         // header never shows the wrong name first.
         serverNameKey: 'customTabs.serverName.v1',
 
+        // When the site's own CSS draws a logo beside the menu button (narrow
+        // windows, where Jellyfin folds the tabs and its own logo into the menu),
+        // clicking that logo goes home, like the logo link at wider widths. The
+        // logo is a pseudo-element, so there is one click handler on the page that
+        // only acts on a click in its area. Nothing runs until a click.
+        startLogoHome: function() {
+            if (this.logoHomeStarted || !document.head) {
+                return;
+            }
+            this.logoHomeStarted = true;
+
+            const style = document.createElement('style');
+            style.id = 'customTabsLogoHome';
+            style.textContent = '@media (max-width:899.95px){.MuiAppBar-root>.MuiToolbar-root::before{pointer-events:auto !important;cursor:pointer !important;}}'
+                // iPhone and iPad only send a tap as a click to things that look clickable
+                + '@media (max-width:899.95px) and (hover:none){.MuiAppBar-root>.MuiToolbar-root{cursor:pointer;}}';
+            document.head.appendChild(style);
+
+            document.addEventListener('click', (e) => {
+                const toolbar = e.target;
+                if (!toolbar || toolbar.nodeType !== 1 || !toolbar.matches('.MuiAppBar-root > .MuiToolbar-root') || window.innerWidth >= 900) {
+                    return;
+                }
+                const pseudo = window.getComputedStyle(toolbar, '::before');
+                if (!pseudo.content || pseudo.content === 'none' || pseudo.content === 'normal') {
+                    return;
+                }
+                // the logo sits after the menu button(s)
+                let left = toolbar.getBoundingClientRect().left;
+                Array.prototype.forEach.call(toolbar.children, (child) => {
+                    if (child.matches('button.MuiIconButton-root')) {
+                        left = Math.max(left, child.getBoundingClientRect().right);
+                    }
+                });
+                left += parseFloat(pseudo.marginLeft) || 0;
+                const width = parseFloat(pseudo.width) || 0;
+                if (e.clientX >= left && e.clientX <= left + width) {
+                    window.location.hash = '#/home';
+                }
+            }, true);
+        },
+
+        // Phones: the header icons sit a little further apart, but only up to the
+        // middle of the screen. Icons that would pass it move into a "More" menu
+        // on the right. Each icon stays in the header, out of sight, and its menu
+        // row clicks it (as the user-menu icons do), so other plugins' buttons keep
+        // working. It runs on load, on resize and when the icon row changes; there
+        // is no timer loop.
+        startPhoneMore: function() {
+            if (this.phoneMoreStarted || !document.head) {
+                return;
+            }
+            this.phoneMoreStarted = true;
+
+            const style = document.createElement('style');
+            style.id = 'customTabsPhoneMore';
+            style.textContent = '@media (max-width:480px){'
+                + 'html.customTabsPhone.customTabsPhone .MuiAppBar-root .MuiToolbar-root>.customTabsPhoneGroup,'
+                + 'html.customTabsPhone.customTabsPhone .MuiAppBar-root .MuiToolbar-root>.customTabsPhoneGroup :is(div,span){gap:8px !important;}'
+                + '.customTabsPhoneHidden.customTabsPhoneHidden.customTabsPhoneHidden{position:absolute !important;right:0 !important;top:0 !important;'
+                + 'width:1px !important;height:1px !important;min-width:0 !important;min-height:0 !important;margin:0 !important;padding:0 !important;'
+                + 'opacity:0 !important;pointer-events:none !important;overflow:hidden !important;}'
+                + '}'
+                + '.customTabsPhoneMore[hidden]{display:none !important;}'
+                + '#customTabsPhoneMoreMenu{position:fixed;z-index:1500;right:8px;min-width:12rem;max-width:calc(100vw - 16px);padding:.35rem;'
+                + 'border-radius:1rem;border:1px solid rgba(255,255,255,.1);color:#fff;'
+                + 'background:color-mix(in srgb,var(--theme-background-colour,#101010) 94%,transparent);'
+                + 'backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 12px 32px -8px rgba(0,0,0,.7);}'
+                + '#customTabsPhoneMoreMenu button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:.8rem;width:100%;'
+                + 'padding:.7rem .9rem;border-radius:.75rem;font-size:15px;cursor:pointer;-webkit-tap-highlight-color:transparent;}'
+                + '#customTabsPhoneMoreMenu button:active,#customTabsPhoneMoreMenu button:focus-visible{background:rgba(255,255,255,.12);}'
+                + '#customTabsPhoneMoreMenu svg,#customTabsPhoneMoreMenu .material-icons{width:1.4rem;height:1.4rem;font-size:1.4rem;flex:0 0 auto;}';
+            document.head.appendChild(style);
+
+            const run = () => {
+                window.clearTimeout(this.phoneMoreTimer);
+                this.phoneMoreTimer = window.setTimeout(() => this.layoutPhoneMore(), 200);
+            };
+            window.addEventListener('resize', run);
+            window.addEventListener('orientationchange', run);
+            // One listener for the page, so a copy of the button made by another script still works
+            document.addEventListener('click', (e) => {
+                const button = e.target && e.target.closest && e.target.closest('.customTabsPhoneMore');
+                if (button) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.togglePhoneMore(button);
+                }
+            }, true);
+            // The toolbar appears after the page starts; once it does, watch only it
+            const watch = () => {
+                const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
+                if (!toolbar || this.phoneMoreWatched === toolbar) {
+                    return !!toolbar;
+                }
+                this.phoneMoreWatched = toolbar;
+                if (this.phoneMoreObserver) {
+                    this.phoneMoreObserver.disconnect();
+                }
+                this.phoneMoreObserver = new MutationObserver(run);
+                this.phoneMoreObserver.observe(toolbar, { childList: true, subtree: true });
+                run();
+                return true;
+            };
+            // Leaving the dashboard draws a new toolbar; see followToolbar
+            this.phoneMoreWatch = watch;
+            if (!watch()) {
+                const finder = new MutationObserver(() => {
+                    if (watch()) {
+                        finder.disconnect();
+                    }
+                });
+                finder.observe(document.body || document.documentElement, { childList: true, subtree: true });
+            }
+        },
+
+        resetPhoneMore: function() {
+            document.documentElement.classList.remove('customTabsPhone');
+            document.querySelectorAll('.customTabsPhoneHidden').forEach((el) => el.classList.remove('customTabsPhoneHidden'));
+            document.querySelectorAll('.customTabsPhoneGroup').forEach((el) => el.classList.remove('customTabsPhoneGroup'));
+            const more = document.querySelector('.customTabsPhoneMore');
+            if (more) {
+                more.hidden = true;
+            }
+            this.closePhoneMore();
+        },
+
+        // The group of header icons beside the profile picture, and the icons in it
+        phoneIconItems: function(group) {
+            const selector = 'button, a[href], [role="button"]';
+            return Array.from(group.querySelectorAll(selector)).filter((el) => {
+                if (el.classList.contains('customTabsPhoneMore') || el.closest('#customTabsPhoneMoreMenu')) {
+                    return false;
+                }
+                const outer = el.parentElement && el.parentElement.closest(selector);
+                return !(outer && group.contains(outer)) && el.offsetWidth > 4;
+            });
+        },
+
+        layoutPhoneMore: function() {
+            this.updateAdminFlag();
+            const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
+            const phone = toolbar && window.innerWidth <= 480 && !toolbar.querySelector(':scope > .MuiStack-root');
+            const group = phone && Array.from(toolbar.children).find((c) => c.tagName === 'DIV'
+                && !c.querySelector('.MuiAvatar-root') && c.querySelector('button, a[href]'));
+            if (!group) {
+                this.resetPhoneMore();
+                return;
+            }
+            // Our own changes below must not trigger another layout
+            if (this.phoneMoreObserver) {
+                this.phoneMoreObserver.disconnect();
+            }
+            const root = document.documentElement;
+            root.classList.add('customTabsPhone');
+            group.classList.add('customTabsPhoneGroup');
+            group.querySelectorAll('.customTabsPhoneHidden').forEach((el) => el.classList.remove('customTabsPhoneHidden'));
+
+            // Another script can copy header buttons, copies of this one included: keep one
+            const existing = Array.from(toolbar.querySelectorAll('.customTabsPhoneMore'));
+            existing.slice(1).forEach((extra) => extra.remove());
+            let more = existing[0] && group.contains(existing[0]) ? existing[0] : null;
+            if (existing[0] && !more) {
+                existing[0].remove();
+            }
+            if (!more) {
+                more = document.createElement('button');
+                more.type = 'button';
+                more.className = 'MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeMedium customTabsPhoneMore';
+                more.setAttribute('aria-label', 'More');
+                more.setAttribute('aria-haspopup', 'true');
+                more.innerHTML = '<svg class="MuiSvgIcon-root MuiSvgIcon-fontSizeMedium" focusable="false" aria-hidden="true" viewBox="0 0 24 24">'
+                    + '<path fill="currentColor" d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"></path></svg>';
+                group.insertBefore(more, group.firstChild);
+            }
+            more.hidden = true;
+
+            const items = this.phoneIconItems(group);
+            const width = items.length ? items[0].getBoundingClientRect().width : 0;
+            const gap = 8;
+            // Room between the middle of the screen and the profile picture
+            // (a button has space around its icon and the row ends at the avatar, so a little more than the middle is allowed)
+            const room = group.getBoundingClientRect().right - window.innerWidth / 2 + 20;
+            const fit = width ? Math.floor((room + gap) / (width + gap)) : items.length;
+            if (items.length > fit && fit >= 2) {
+                const hidden = items.slice(0, items.length - (fit - 1));
+                hidden.forEach((el) => el.classList.add('customTabsPhoneHidden'));
+                more.hidden = false;
+                this.phoneMoreHidden = hidden;
+                // right before the first icon that stays
+                let anchor = items[hidden.length];
+                while (anchor && anchor.parentElement !== group) {
+                    anchor = anchor.parentElement;
+                }
+                if (anchor && more.nextElementSibling !== anchor) {
+                    group.insertBefore(more, anchor);
+                }
+            } else {
+                this.phoneMoreHidden = [];
+            }
+            if (this.phoneMoreHidden.length === 0) {
+                this.closePhoneMore();
+            }
+
+            if (this.phoneMoreObserver && this.phoneMoreWatched) {
+                this.phoneMoreObserver.observe(this.phoneMoreWatched, { childList: true, subtree: true });
+            }
+        },
+
+        closePhoneMore: function() {
+            const menu = document.getElementById('customTabsPhoneMoreMenu');
+            if (menu) {
+                menu.remove();
+            }
+            const more = document.querySelector('.customTabsPhoneMore');
+            if (more) {
+                more.setAttribute('aria-expanded', 'false');
+            }
+            if (this.phoneMoreDismiss) {
+                document.removeEventListener('click', this.phoneMoreDismiss, true);
+                document.removeEventListener('keydown', this.phoneMoreDismiss, true);
+                window.removeEventListener('hashchange', this.phoneMoreDismiss);
+                this.phoneMoreDismiss = null;
+            }
+        },
+
+        togglePhoneMore: function(more) {
+            if (document.getElementById('customTabsPhoneMoreMenu')) {
+                this.closePhoneMore();
+                return;
+            }
+            const entries = (this.phoneMoreHidden || []).map((button) => ({ button, label: this.nativeButtonLabel(button) || '' }));
+            if (!entries.length) {
+                return;
+            }
+            const menu = document.createElement('div');
+            menu.id = 'customTabsPhoneMoreMenu';
+            menu.setAttribute('role', 'menu');
+            const rect = more.getBoundingClientRect();
+            menu.style.top = (rect.bottom + 6) + 'px';
+
+            entries.forEach((entry) => {
+                const row = document.createElement('button');
+                row.type = 'button';
+                row.setAttribute('role', 'menuitem');
+                const source = entry.button.querySelector('svg, .material-icons, [class*="material-icons"], img');
+                if (source) {
+                    const icon = source.cloneNode(true);
+                    icon.removeAttribute('id');
+                    row.appendChild(icon);
+                }
+                const named = entry.button.matches('[aria-label], [title]') ? entry.button
+                    : entry.button.querySelector('[aria-label], [title]');
+                const shown = (named && (named.getAttribute('aria-label') || named.getAttribute('title'))) || entry.label || 'Open';
+                const text = document.createElement('span');
+                text.textContent = shown.charAt(0).toUpperCase() + shown.slice(1);
+                row.appendChild(text);
+                row.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.closePhoneMore();
+                    // Find it again: plugins may have re-rendered the button
+                    const group = more.parentElement;
+                    const target = (group && this.phoneIconItems2(group).find((b) => (this.nativeButtonLabel(b) || '') === entry.label)) || entry.button;
+                    const clickable = target.matches('button, a, [role="button"]') ? target
+                        : target.querySelector('button, a, [role="button"]') || target;
+                    window.setTimeout(() => {
+                        // Popups open beside the clicked button: put it where the More button is
+                        this.placeOverAvatar(clickable, more);
+                        clickable.click();
+                        window.setTimeout(() => this.releasePlacement(clickable), 400);
+                    }, 50);
+                });
+                menu.appendChild(row);
+            });
+            document.body.appendChild(menu);
+            more.setAttribute('aria-expanded', 'true');
+
+            this.phoneMoreDismiss = (e) => {
+                if (e.type === 'keydown' && e.key !== 'Escape') {
+                    return;
+                }
+                if (e.type === 'click' && (menu.contains(e.target) || (e.target.closest && e.target.closest('.customTabsPhoneMore')))) {
+                    return;
+                }
+                this.closePhoneMore();
+            };
+            document.addEventListener('click', this.phoneMoreDismiss, true);
+            document.addEventListener('keydown', this.phoneMoreDismiss, true);
+            window.addEventListener('hashchange', this.phoneMoreDismiss);
+        },
+
+        // All the group's icon controls, hidden ones included
+        phoneIconItems2: function(group) {
+            const selector = 'button, a[href], [role="button"]';
+            return Array.from(group.querySelectorAll(selector)).filter((el) => {
+                const outer = el.parentElement && el.parentElement.closest(selector);
+                return !el.classList.contains('customTabsPhoneMore') && !(outer && group.contains(outer));
+            });
+        },
+
+        // Wide windows: Jellyfin shows a fixed number of library tabs (3, 5 or 8
+        // by window width) and puts the rest in its "More" menu, even when the
+        // header has plenty of room. Here the tabs from that menu are copied into
+        // the tab bar for as long as they fit before the middle of the window;
+        // their menu rows are hidden, and "More" goes away if nothing is left.
+        // The copies are plain links (the menu rows' own addresses); nothing of
+        // Jellyfin's is moved. Runs on load, resize, navigation and when the
+        // header changes; there is no timer loop. KefinTweaks skins are left alone.
+        startLeftMore: function() {
+            if (this.leftMoreStarted || !document.head) {
+                return;
+            }
+            this.leftMoreStarted = true;
+
+            const style = document.createElement('style');
+            style.id = 'customTabsLeftMore';
+            style.textContent = '.customTabsPromotedRow,.customTabsMoreGone{display:none !important;}'
+                + '.customTabsMoreWait [aria-controls="user-view-overflow-menu"]{visibility:hidden !important;}';
+            document.head.appendChild(style);
+
+            const run = () => {
+                window.clearTimeout(this.leftMoreTimer);
+                this.leftMoreTimer = window.setTimeout(() => this.layoutLeftMore(), 60);
+            };
+            this.scheduleLeftMore = run;
+            window.addEventListener('resize', run);
+            window.addEventListener('hashchange', run);
+            const watch = () => {
+                const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
+                if (!toolbar || this.leftMoreWatched === toolbar) {
+                    return !!toolbar;
+                }
+                this.leftMoreWatched = toolbar;
+                this.holdLeftMore();
+                if (this.leftMoreObserver) {
+                    this.leftMoreObserver.disconnect();
+                }
+                this.leftMoreObserver = new MutationObserver(run);
+                this.leftMoreObserver.observe(toolbar, { childList: true, subtree: true });
+                run();
+                return true;
+            };
+            // Leaving the dashboard draws a new toolbar; see followToolbar
+            this.leftMoreWatch = watch;
+            if (!watch()) {
+                const finder = new MutationObserver(() => {
+                    if (watch()) {
+                        finder.disconnect();
+                    }
+                });
+                finder.observe(document.body || document.documentElement, { childList: true, subtree: true });
+            }
+        },
+
+        // Lets the site's own CSS tell administrators from other users:
+        // <html data-ct-admin> is set while the signed-in user is an administrator.
+        // Asked once per signed-in user.
+        updateAdminFlag: function() {
+            const root = document.documentElement;
+            const id = this.bootUserId();
+            if (!id) {
+                root.removeAttribute('data-ct-admin');
+                this.adminFlagFor = null;
+                return;
+            }
+            if (id === this.adminFlagFor || typeof ApiClient.getCurrentUser !== 'function') {
+                return;
+            }
+            this.adminFlagFor = id;
+            ApiClient.getCurrentUser().then((user) => {
+                if (this.adminFlagFor !== id) {
+                    return;
+                }
+                if (user && user.Policy && user.Policy.IsAdministrator) {
+                    root.setAttribute('data-ct-admin', '');
+                } else {
+                    root.removeAttribute('data-ct-admin');
+                }
+            }).catch(() => {
+                this.adminFlagFor = null;
+            });
+        },
+
+        // The dashboard has a toolbar of its own, so coming back from it gives a
+        // new one. Both More layouts have to move to that one, or it keeps
+        // Jellyfin's own More button even with room for every tab.
+        followToolbar: function() {
+            this.fadeNewToolbar();
+            if (this.phoneMoreWatch) {
+                this.phoneMoreWatch();
+            }
+            if (this.leftMoreWatch) {
+                this.leftMoreWatch();
+            }
+        },
+
+        // Keeps the More button of a new toolbar out of sight until its tabs
+        // have been laid out, so it doesn't show for a moment and go again
+        holdLeftMore: function() {
+            document.documentElement.classList.add('customTabsMoreWait');
+            window.clearTimeout(this.leftMoreHold);
+            this.leftMoreHold = window.setTimeout(() => this.releaseLeftMore(), 2000);
+        },
+
+        releaseLeftMore: function() {
+            window.clearTimeout(this.leftMoreHold);
+            document.documentElement.classList.remove('customTabsMoreWait');
+        },
+
+        resetLeftMore: function() {
+            document.querySelectorAll('.customTabsPromoted').forEach((el) => el.remove());
+            document.querySelectorAll('.customTabsPromotedRow').forEach((el) => el.classList.remove('customTabsPromotedRow'));
+            document.querySelectorAll('.customTabsMoreGone').forEach((el) => el.classList.remove('customTabsMoreGone'));
+        },
+
+        // A tab for the bar made from a row of the More menu
+        buildPromotedTab: function(template, row, label) {
+            const clone = template.cloneNode(true);
+            // The copied tab's name and state aren't this one's
+            delete clone.dataset.ctLabel;
+            delete clone.dataset.ctTitled;
+            ['title', 'aria-label'].forEach((name) => clone.removeAttribute(name));
+            [clone].concat(Array.from(clone.querySelectorAll('.customTabsHidden, .customTabsIconOnly')))
+                .forEach((el) => el.classList.remove('customTabsHidden', 'customTabsIconOnly'));
+            clone.removeAttribute('id');
+            clone.removeAttribute('aria-current');
+            clone.removeAttribute('tabindex');
+            clone.classList.add('customTabsPromoted');
+            clone.classList.remove('customTabsActiveTab', 'Mui-focusVisible');
+            clone.setAttribute('href', row.getAttribute('href') || '#');
+            if (row.getAttribute('target')) {
+                clone.setAttribute('target', row.getAttribute('target'));
+                clone.setAttribute('rel', row.getAttribute('rel') || 'noopener noreferrer');
+            } else {
+                clone.removeAttribute('target');
+                clone.removeAttribute('rel');
+            }
+            this.markPromotedTab(clone, row);
+
+            const iconBox = clone.querySelector('.MuiButton-startIcon');
+            const rowIcon = row.querySelector('.MuiListItemIcon-root');
+            if (iconBox) {
+                iconBox.replaceChildren(...(rowIcon ? Array.from(rowIcon.childNodes).map((n) => n.cloneNode(true)) : []));
+            }
+            const text = Array.from(clone.childNodes).find((n) => n.nodeType === 3 && n.textContent.trim());
+            if (text) {
+                text.textContent = label;
+            } else {
+                iconBox.after(document.createTextNode(label));
+            }
+            return clone;
+        },
+
+        markPromotedTab: function(clone, row) {
+            const selected = row.classList.contains('Mui-selected');
+            clone.classList.toggle('MuiButton-colorPrimary', selected);
+            clone.classList.toggle('MuiButton-colorInherit', !selected);
+        },
+
+        promotedWidths: {},
+
+        layoutLeftMore: function() {
+            this.updateAdminFlag();
+            // Our own changes below must not start another layout
+            if (this.leftMoreObserver) {
+                this.leftMoreObserver.disconnect();
+            }
+            try {
+                const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
+                const stack = toolbar && toolbar.querySelector(':scope > .MuiStack-root');
+                const more = toolbar && toolbar.querySelector('[aria-controls="user-view-overflow-menu"]');
+                const menu = document.getElementById('user-view-overflow-menu');
+                const rows = menu ? Array.from(menu.querySelectorAll('a[role="menuitem"]')) : [];
+                const template = stack && Array.from(stack.querySelectorAll('a.MuiButton-root:not(.customTabsPromoted)'))
+                    .find((el) => el.querySelector('.MuiButton-startIcon'));
+                if (stack && more) {
+                    this.releaseLeftMore();
+                }
+                if (!stack || !more || !rows.length || !template || window.innerWidth < 900
+                    || document.documentElement.hasAttribute('data-kt-skinned') || more.style.display === 'none') {
+                    this.resetLeftMore();
+                    return;
+                }
+
+                // Tabs already brought into the bar stay as they are: taking
+                // them out and adding them again on every change in the header
+                // made them blink
+                const present = new Map();
+                stack.querySelectorAll('.customTabsPromoted').forEach((el) => {
+                    if (present.has(el.dataset.ctFrom)) {
+                        el.remove();
+                    } else {
+                        present.set(el.dataset.ctFrom, el);
+                    }
+                });
+                const limit = window.innerWidth / 2;
+                const rightEdge = () => Math.max(0, ...Array.from(stack.children)
+                    .map((el) => (el.offsetWidth && el !== more ? el.getBoundingClientRect().right : 0)));
+                const fits = () => rightEdge() <= limit;
+                // Hides, renames and orders the new tab before it is painted
+                const settle = () => {
+                    if (this.configs) {
+                        this.arrangeTabs(stack, '[id^="customTabButton_"]');
+                    }
+                };
+                const wanted = new Set();
+                let full = false;
+                rows.forEach((row) => {
+                    const label = ((row.querySelector('.MuiListItemText-root') || row).textContent || '').trim();
+                    // Tabs switched off on the settings page stay off here too
+                    let inBar = (this.hiddenTabs || []).indexOf(`stock:${this.normaliseLabel(label)}`) !== -1;
+                    if (!inBar && !full) {
+                        const from = `${row.getAttribute('href') || '#'}|${label}`;
+                        let tab = present.get(from);
+                        // One that was too wide before isn't built again just to
+                        // find that out, unless there is more room now
+                        const width = this.promotedWidths[from];
+                        if (!tab && width && !present.size && rightEdge() + width > limit) {
+                            full = true;
+                            row.classList.remove('customTabsPromotedRow');
+                            return;
+                        }
+                        if (tab) {
+                            this.markPromotedTab(tab, row);
+                        } else {
+                            tab = this.buildPromotedTab(template, row, label);
+                            tab.dataset.ctFrom = from;
+                            stack.appendChild(tab);
+                            settle();
+                        }
+                        present.delete(from);
+                        if (fits()) {
+                            wanted.add(tab);
+                            inBar = true;
+                        } else {
+                            // Tabs further on that are still in the bar from
+                            // before may be what takes the room, so they go first
+                            stack.querySelectorAll('.customTabsPromoted').forEach((el) => {
+                                if (el !== tab && !wanted.has(el)) {
+                                    el.remove();
+                                }
+                            });
+                            present.clear();
+                            if (fits()) {
+                                wanted.add(tab);
+                                inBar = true;
+                            } else {
+                                this.promotedWidths[from] = tab.offsetWidth;
+                                tab.remove();
+                                full = true;
+                            }
+                        }
+                    }
+                    row.classList.toggle('customTabsPromotedRow', inBar);
+                });
+                stack.querySelectorAll('.customTabsPromoted').forEach((el) => {
+                    if (!wanted.has(el)) {
+                        el.remove();
+                    }
+                });
+                more.classList.toggle('customTabsMoreGone', !full);
+            } finally {
+                if (this.leftMoreObserver && this.leftMoreWatched) {
+                    this.leftMoreObserver.observe(this.leftMoreWatched, { childList: true, subtree: true });
+                }
+            }
+        },
+
         startServerName: function() {
             if (this.serverNameStarted) {
                 return;
@@ -200,6 +771,194 @@ if (typeof window.customTabsPlugin == 'undefined') {
             load();
         },
 
+        revealIconsKey: 'customTabs.revealIcons.v1',
+
+        // The names of the icons on the right of the header, ours left out
+        // (those come from the saved settings), as they are shown now
+        headerIconLabelsNow: function() {
+            const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
+            if (!toolbar) {
+                return [];
+            }
+            const labels = [];
+            toolbar.querySelectorAll(':scope > :not(.MuiStack-root) :is(button, a[href], [role="button"])').forEach((el) => {
+                if (!el.getClientRects().length || this.ourHeaderButtonIn(el) || el.closest('.customTabsInUserMenu')
+                    || el.classList.contains('customTabsPhoneMore') || el.classList.contains('customTabsPhoneHidden')
+                    || el.querySelector('.MuiAvatar-root') || el.closest('.customTabsPinnedRight')) {
+                    return;
+                }
+                const label = this.nativeButtonLabel(el);
+                if (label && labels.indexOf(label) === -1) {
+                    labels.push(label);
+                }
+            });
+            return labels;
+        },
+
+        // The icons that were there at each of the last two reveals. What the
+        // header waits for is what was there both times, so an icon that only
+        // sometimes exists (SyncPlay with no group, say) is not waited for.
+        expectedHeaderIcons: function() {
+            try {
+                const saved = JSON.parse(window.localStorage.getItem(this.revealIconsKey) || 'null');
+                if (Array.isArray(saved) && saved.length) {
+                    const first = saved[0] || [];
+                    return saved.length > 1 ? first.filter((label) => (saved[1] || []).indexOf(label) !== -1) : first;
+                }
+            } catch (e) {
+                // nothing remembered: nothing to wait for
+            }
+            return [];
+        },
+
+        saveRevealIcons: function() {
+            try {
+                const now = this.headerIconLabelsNow();
+                if (!now.length) {
+                    return;
+                }
+                const saved = JSON.parse(window.localStorage.getItem(this.revealIconsKey) || 'null');
+                // A reveal that came without an icon that was there before (it was
+                // late, or the plugin was switched off) only counts after three
+                // in a row, so one slow load doesn't make the next ones wait less
+                const missing = this.expectedHeaderIcons().filter((label) => now.indexOf(label) === -1);
+                const missKey = this.revealIconsKey + '.miss';
+                const misses = missing.length ? (parseInt(window.localStorage.getItem(missKey), 10) || 0) + 1 : 0;
+                if (missing.length && misses < 3) {
+                    window.localStorage.setItem(missKey, String(misses));
+                    return;
+                }
+                window.localStorage.removeItem(missKey);
+                const list = [now].concat(Array.isArray(saved) ? saved.slice(0, 1) : []);
+                window.localStorage.setItem(this.revealIconsKey, JSON.stringify(list));
+            } catch (e) {
+                // only the wait for late icons is lost
+            }
+        },
+
+        ensureFadeStyle: function() {
+            if (document.getElementById('customTabsHeaderFade')) {
+                return;
+            }
+            const rest = '.MuiAppBar-root .MuiToolbar-root > .MuiStack-root > :not(a[href="#/"]),'
+                + '.MuiAppBar-root .MuiToolbar-root > :not(.MuiStack-root)';
+            const style = document.createElement('style');
+            style.id = 'customTabsHeaderFade';
+            // The fade is an animation, which other styles' transitions can't cut short
+            style.textContent = '@keyframes customTabsFade{from{opacity:0}to{opacity:1}}'
+                + 'html.customTabsReveal ' + rest.split(',').join(',html.customTabsReveal ')
+                + '{animation:customTabsFade .7s ease-out both !important}'
+                + '.customTabsLate{animation:customTabsFade .5s ease-out both}'
+                + 'html.customTabsHold ' + rest.split(',').join(',html.customTabsHold ')
+                + '{opacity:0 !important;pointer-events:none !important}';
+            // Jellyfin's stock logo is swapped for the site's own by the custom
+            // CSS, which arrives a little later: the logo's picture (not its
+            // name) waits for that stylesheet so the stock one never shows
+            // (the whole logo link waits, so the name never shows before the
+            // picture and then slides sideways when the picture arrives)
+            style.textContent += 'a[href="#/"]{transition:opacity .25s ease}'
+                + 'html.customTabsLogoWait .MuiAppBar-root .MuiToolbar-root a[href="#/"]{opacity:0 !important}';
+            document.head.appendChild(style);
+        },
+
+        // Fades in what is added to the header for the next few seconds.
+        // Only what is new: something moved to its place in the order was
+        // visible already, and would blink.
+        fadeLateItems: function(onChange) {
+            if (this.stopLate) {
+                this.stopLate();
+            }
+            const header = document.querySelector('.MuiAppBar-root .MuiToolbar-root');
+            if (!header) {
+                return;
+            }
+            const seen = new WeakSet(header.querySelectorAll('*'));
+            const observer = new MutationObserver((records) => {
+                if (onChange) {
+                    onChange();
+                }
+                for (const record of records) {
+                    record.addedNodes.forEach((node) => {
+                        if (node.nodeType === 1 && !seen.has(node)) {
+                            seen.add(node);
+                            node.querySelectorAll('*').forEach((el) => seen.add(el));
+                            node.classList.add('customTabsLate');
+                        }
+                    });
+                }
+            });
+            observer.observe(header, { childList: true, subtree: true });
+            const stop = () => {
+                observer.disconnect();
+                if (this.stopLate === stop) {
+                    this.stopLate = null;
+                }
+            };
+            this.stopLate = stop;
+            window.setTimeout(stop, 8000);
+        },
+
+        // Leaving the dashboard (or the video player) draws a new header
+        // without a page load. It fades in the same way: its tabs and icons
+        // wait until they are in place, two seconds at most.
+        fadeNewToolbar: function() {
+            const root = document.documentElement;
+            const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
+            if (!toolbar || toolbar === this.fadeToolbar) {
+                return;
+            }
+            const first = !this.fadeToolbar;
+            this.fadeToolbar = toolbar;
+            if (this.stopToolbarFade) {
+                this.stopToolbarFade();
+            }
+            const onDashboard = () => document.body.classList.contains('dashboardDocument')
+                || /^#\/(dashboard|configurationpage|metadata)/i.test(window.location.hash || '');
+            // The page's first header belongs to startHeaderFade
+            if (first || root.classList.contains('customTabsHold') || this.fadeInHeader === false
+                || !document.head || !this.isAuthenticated() || onDashboard()) {
+                return;
+            }
+
+            this.ensureFadeStyle();
+            root.classList.remove('customTabsReveal');
+            root.classList.add('customTabsHold');
+            // Opened on the dashboard, so the tabs were never set up: do it now
+            // rather than after they are shown
+            if (!this.modernObserver && this.isModernLayout()) {
+                this.initModern();
+            }
+
+            const t0 = performance.now();
+            let last = t0;
+            const expected = this.expectedHeaderIcons();
+            const observer = new MutationObserver(() => { last = performance.now(); });
+            observer.observe(toolbar, { childList: true, subtree: true });
+            const stop = () => {
+                window.clearInterval(timer);
+                observer.disconnect();
+                root.classList.remove('customTabsHold');
+                this.stopToolbarFade = null;
+            };
+            const timer = window.setInterval(() => {
+                const now = performance.now();
+                if (!toolbar.isConnected || onDashboard()) {
+                    stop();
+                    return;
+                }
+                const present = this.headerIconLabelsNow();
+                const ready = this.headerSynced && !!toolbar.querySelector(':scope > .MuiStack-root')
+                    && expected.every((label) => present.indexOf(label) !== -1);
+                if ((ready && now - last >= 200) || now - t0 >= 2000) {
+                    this.fadeLateItems();
+                    root.classList.add('customTabsReveal');
+                    stop();
+                    window.setTimeout(() => root.classList.remove('customTabsReveal'), 900);
+                }
+            }, 50);
+            this.stopToolbarFade = stop;
+        },
+
         // Until the header is complete (Jellyfin's tabs and icons, this
         // plugin's tabs, what other plugins add) its tabs and icons stay
         // transparent and then fade in together. The logo is always visible.
@@ -245,25 +1004,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 return;
             }
 
-            const rest = '.MuiAppBar-root .MuiToolbar-root > .MuiStack-root > :not(a[href="#/"]),'
-                + '.MuiAppBar-root .MuiToolbar-root > :not(.MuiStack-root)';
-            const style = document.createElement('style');
-            style.id = 'customTabsHeaderFade';
-            // The fade is an animation, which other styles' transitions can't cut short
-            style.textContent = '@keyframes customTabsFade{from{opacity:0}to{opacity:1}}'
-                + 'html.customTabsReveal ' + rest.split(',').join(',html.customTabsReveal ')
-                + '{animation:customTabsFade .7s ease-out both !important}'
-                + '.customTabsLate{animation:customTabsFade .5s ease-out both}'
-                + 'html.customTabsHold ' + rest.split(',').join(',html.customTabsHold ')
-                + '{opacity:0 !important;pointer-events:none !important}';
-            // Jellyfin's stock logo is swapped for the site's own by the custom
-            // CSS, which arrives a little later: the logo's picture (not its
-            // name) waits for that stylesheet so the stock one never shows
-            // (the whole logo link waits, so the name never shows before the
-            // picture and then slides sideways when the picture arrives)
-            style.textContent += 'a[href="#/"]{transition:opacity .25s ease}'
-                + 'html.customTabsLogoWait .MuiAppBar-root .MuiToolbar-root a[href="#/"]{opacity:0 !important}';
-            document.head.appendChild(style);
+            this.ensureFadeStyle();
             document.documentElement.classList.add('customTabsHold', 'customTabsLogoWait');
 
             // Something added late at the start of the header (KefinTweaks' menu
@@ -304,6 +1045,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             let kefinDone = false;
             let timer = 0;
             const onKefin = () => { kefinDone = true; };
+            const expectedIcons = this.expectedHeaderIcons();
             document.addEventListener('kefinTweaksHomePainted', onKefin);
             const observer = new MutationObserver((records) => {
                 for (const record of records) {
@@ -368,23 +1110,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // Anything that arrives in the header after this (KefinTweaks' menu
                 // button) fades in by itself, and the logo's space stays held
                 // until it has arrived
-                const lateObserver = new MutationObserver((records) => {
-                    settle();
-                    for (const record of records) {
-                        record.addedNodes.forEach((node) => {
-                            if (node.nodeType === 1 && node.classList && !node.classList.contains('customTabsLate')) {
-                                node.classList.add('customTabsLate');
-                            }
-                        });
-                    }
-                });
-                const header = document.querySelector('.MuiAppBar-root .MuiToolbar-root');
-                if (header) {
-                    lateObserver.observe(header, { childList: true, subtree: true });
-                    this.stopLate = () => { lateObserver.disconnect(); this.stopLate = null; };
-                    window.setTimeout(() => { if (this.stopLate) { this.stopLate(); } }, 8000);
-                }
+                this.fadeLateItems(settle);
                 document.removeEventListener('kefinTweaksHomePainted', onKefin);
+                this.saveRevealIcons();
                 const root = document.documentElement;
                 root.classList.add('customTabsReveal');
                 root.classList.remove('customTabsHold', 'customTabsLogoWait');
@@ -416,7 +1144,11 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // itself by pushing the logo there; otherwise wait for KefinTweaks
                 const kefinOk = !kefin || kefinDone || (cachedLeft ? elapsed >= 800 : false)
                     || elapsed >= 3500 || (!onHome && elapsed >= 3000);
-                if (this.headerSynced && kefinOk && now - last >= 400) {
+                // every icon that was there at the last two reveals is there again
+                // (the six-second limit and the 4.5 s one below still apply)
+                const present = this.headerIconLabelsNow();
+                const iconsOk = elapsed >= 4000 || expectedIcons.every((label) => present.indexOf(label) !== -1);
+                if (this.headerSynced && kefinOk && iconsOk && now - last >= 400) {
                     reveal();
                 }
             }, 100);
@@ -460,17 +1192,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     });
                     window.sessionStorage.removeItem('customTabs.reloaded');
                 } else {
-                    // Changed on the settings page: save the new settings and
-                    // start over once, so the header shows them
-                    this.writeBoot(configs, order);
-                    try {
-                        if (window.sessionStorage.getItem('customTabs.reloaded') !== '1') {
-                            window.sessionStorage.setItem('customTabs.reloaded', '1');
-                            window.location.reload();
-                        }
-                    } catch (e) {
-                        // blocked storage: the new settings apply on the next load
-                    }
+                    this.applyChangedSettings(configs, order);
                 }
                 return this.configs;
             });
@@ -493,6 +1215,49 @@ if (typeof window.customTabsPlugin == 'undefined') {
             return this.configPromise;
         },
 
+        // The settings changed since this browser last saved them. The newer
+        // header and the dashboard take them over as they are; the classic tab
+        // bar is only built once, so there the page starts over (once).
+        applyChangedSettings: function(configs, order) {
+            this.writeBoot(configs, order);
+            if (!this.isModernLayout() && document.querySelector('.emby-tabs-slider [id^="customTabButton_"]')) {
+                try {
+                    if (window.sessionStorage.getItem('customTabs.reloaded') !== '1') {
+                        window.sessionStorage.setItem('customTabs.reloaded', '1');
+                        window.location.reload();
+                    }
+                } catch (e) {
+                    // blocked storage: the new settings apply on the next load
+                }
+                return;
+            }
+
+            const tabsChanged = JSON.stringify(this.stripContent(configs)) !== JSON.stringify(this.stripContent(this.configs));
+            if (tabsChanged) {
+                this.removeInjectedTabs();
+                document.querySelectorAll('.customTabsUserMenuTab').forEach((el) => {
+                    if (el.__ctUserMenuTab !== undefined) {
+                        el.remove();
+                    }
+                });
+            }
+            this.configs = configs;
+            this.configPromise = Promise.resolve(configs);
+            this.applyTabOrder(order);
+            if (configs.length && this.isModernLayout()) {
+                this.initModern();
+            }
+            this.ensureSettingsLinks();
+        },
+
+        // Called by the settings page after saving, so this browser has the
+        // new settings before the next page load
+        settingsSaved: function() {
+            return Promise.all([this.getJson('CustomTabs/Config'), this.getJson('CustomTabs/Order')])
+                .then(([configs, order]) => this.applyChangedSettings(configs || [], order))
+                .catch((error) => console.warn('CustomTabs: could not take over the saved settings', error));
+        },
+
         // The header order set on the settings page; missing on older servers
         applyTabOrder: function(order) {
             // { Tabs, HeaderIcons }; casing depends on the server's JSON settings
@@ -506,6 +1271,14 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const hiddenIcons = order.HiddenHeaderIcons || order.hiddenHeaderIcons;
             this.hiddenTabs = Array.isArray(hiddenTabs) ? hiddenTabs.map((k) => String(k).toLowerCase()) : [];
             this.hiddenHeaderIcons = Array.isArray(hiddenIcons) ? hiddenIcons.map((k) => String(k).toLowerCase()) : [];
+            const menuOrder = order.UserMenuOrder || order.userMenuOrder;
+            this.userMenuOrder = Array.isArray(menuOrder) ? menuOrder.map((k) => String(k).toLowerCase()) : [];
+            this.applyUserMenuSettings(order.UserMenu || order.userMenu);
+            if (this.scheduleLeftMore) {
+                this.scheduleLeftMore();
+            }
+            const menuIcons = order.UserMenuHeaderIcons || order.userMenuHeaderIcons;
+            this.userMenuHeaderIcons = Array.isArray(menuIcons) ? menuIcons.map((k) => String(k).toLowerCase()) : [];
             const hiddenDrawer = order.HiddenDrawerTabs || order.hiddenDrawerTabs;
             this.hiddenDrawerTabs = Array.isArray(hiddenDrawer) ? hiddenDrawer.map((k) => String(k).toLowerCase()) : [];
             const showLink = order.ShowSettingsLink !== undefined ? order.ShowSettingsLink : order.showSettingsLink;
@@ -549,6 +1322,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
                 let pending = false;
                 this.settingsLinkObserver = new MutationObserver(() => {
+                    // Right away, before the new toolbar is painted
+                    this.followToolbar();
                     if (pending) {
                         return;
                     }
@@ -567,13 +1342,278 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 return;
             }
 
+            this.ensureUserMenuIcons();
+            this.ensureUserMenuTabs();
+            // With the whole menu edited, the layout below decides the order
+            // (arrangeUserMenu's own divider and order would fight it)
+            if (!(this.userMenu && this.userMenu.Enabled)) {
+                this.arrangeUserMenu();
+            }
+
             if (this.showSettingsLink === false || !this.isAuthenticated()) {
                 document.querySelectorAll('.customTabsSettingsLink').forEach((el) => el.remove());
+                if (this.isAuthenticated()) {
+                    this.ensureUserMenuLayout();
+                }
                 return;
             }
 
             this.ensureUserMenuSettingsLink();
             this.ensurePreferencesSettingsLink();
+            this.ensureUserMenuLayout();
+        },
+
+        // A button moved to the user menu stays in the header out of sight. Its
+        // popup opens next to it, so it is put over the profile picture for the
+        // click, where a popup belongs.
+        placeOverAvatar: function(button, anchor) {
+            const avatar = anchor || document.querySelector('header button[aria-controls="app-user-menu"], header .MuiIconButton-root:has(.MuiAvatar-root)');
+            if (!avatar || !button) {
+                return;
+            }
+            const target = avatar.getBoundingClientRect();
+            const set = (name, value) => button.style.setProperty(name, value, 'important');
+            set('position', 'fixed');
+            set('right', 'auto');
+            set('bottom', 'auto');
+            set('left', '0px');
+            set('top', '0px');
+            set('width', target.width + 'px');
+            set('height', target.height + 'px');
+            // KefinTweaks draws its skin picker about 50px past the right edge
+            // of the button it belongs to
+            const shift = button.hasAttribute('data-kefin-custom-menu-top-right') ? 50 : 0;
+            const own = button.getBoundingClientRect();
+            set('left', (target.left - shift - own.left) + 'px');
+            set('top', (target.top - own.top) + 'px');
+        },
+
+        releasePlacement: function(button) {
+            ['position', 'right', 'bottom', 'left', 'top', 'width', 'height'].forEach((name) => button.style.removeProperty(name));
+        },
+
+        // Header icons moved to the user menu (UserMenuHeaderIcons): one
+        // menu item each, below Jellyfin's own items, that closes the menu and
+        // clicks the original button, which stays in the header out of sight
+        ensureUserMenuIcons: function() {
+            const menu = document.getElementById('app-user-menu');
+            const buttons = this.isAuthenticated()
+                ? Array.from(document.querySelectorAll('.customTabsInUserMenu'))
+                : [];
+            if (!menu) {
+                return;
+            }
+
+            const existing = Array.from(menu.querySelectorAll('.customTabsUserMenuIcon'));
+            const seenLabels = new Set();
+            const wanted = buttons.map((button) => ({
+                button,
+                label: this.nativeButtonLabel(button) || '',
+                rank: this.userMenuRank(this.headerIconKeys(button))
+            }))
+                // A header can hold the same button twice (a plugin drawing
+                // it again, or a wide and a narrow copy): one menu item each
+                .filter((entry) => entry.label && !seenLabels.has(entry.label.toLowerCase()) && seenLabels.add(entry.label.toLowerCase()))
+                .sort((a, b) => a.rank - b.rank);
+            // Whatever order they are in: that is up to arrangeUserMenu or
+            // ensureUserMenuLayout. Comparing it here too rebuilt the items on
+            // every pass once the layout had moved them, so no click landed.
+            const current = existing.map((el) => el.getAttribute('data-label')).sort();
+            const labels = wanted.map((entry) => entry.label).sort();
+            if (current.length === labels.length && current.every((label, i) => label === labels[i])) {
+                return;
+            }
+            existing.forEach((el) => el.remove());
+            if (!wanted.length) {
+                return;
+            }
+
+            const template = menu.querySelector('.MuiMenuItem-root:not(.customTabsUserMenuTab)');
+            if (!template) {
+                return;
+            }
+
+            wanted.forEach((entry) => {
+                const item = template.cloneNode(true);
+                item.classList.add('customTabsUserMenuIcon');
+                item.classList.remove('Mui-focusVisible', 'Mui-selected', 'customTabsSettingsLink');
+                item.removeAttribute('id');
+                item.removeAttribute('href');
+                item.setAttribute('role', 'menuitem');
+                item.setAttribute('tabindex', '-1');
+                item.setAttribute('data-label', entry.label);
+                item.__ctMenuRank = entry.rank;
+
+                const iconBox = item.querySelector('.MuiListItemIcon-root');
+                if (iconBox) {
+                    const source = entry.button.querySelector('svg, .material-icons, [class*="material-icons"], img');
+                    if (source) {
+                        const icon = source.cloneNode(true);
+                        icon.removeAttribute('id');
+                        iconBox.replaceChildren(icon);
+                    } else {
+                        iconBox.replaceChildren();
+                    }
+                }
+
+                const text = item.querySelector('.MuiListItemText-root .MuiTypography-root') || item.querySelector('.MuiListItemText-root');
+                if (text) {
+                    const named = entry.button.matches('[aria-label], [title]') ? entry.button
+                        : entry.button.querySelector('[aria-label], [title]');
+                    const shown = (named && (named.getAttribute('aria-label') || named.getAttribute('title'))) || entry.label;
+                    text.textContent = shown.charAt(0).toUpperCase() + shown.slice(1);
+                }
+
+                item.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    // Find it again: plugins may have re-rendered the button
+                    const target = Array.from(document.querySelectorAll('.customTabsInUserMenu'))
+                        .find((b) => (this.nativeButtonLabel(b) || '') === entry.label) || entry.button;
+                    const backdrop = menu.querySelector('.MuiBackdrop-root');
+                    if (backdrop) {
+                        backdrop.click();
+                    }
+                    // After the menu has closed, so the popup isn't closed with it
+                    const clickable = target.matches('button, a, [role="button"]') ? target
+                        : target.querySelector('button, a, [role="button"]') || target;
+                    setTimeout(() => {
+                        this.placeOverAvatar(clickable);
+                        clickable.click();
+                        // Popups that open next to the clicked button (KefinTweaks'
+                        // skin picker, Cast, SyncPlay) have been placed by now
+                        setTimeout(() => this.releasePlacement(clickable), 400);
+                    }, 50);
+                });
+
+                // arrangeUserMenu puts it in its place
+                template.parentElement.appendChild(item);
+            });
+        },
+
+        // Place in the saved user menu order of an item with any of these
+        // keys; items it doesn't mention come after the ones it does
+        userMenuRank: function(keys) {
+            const order = this.userMenuOrder || [];
+            const places = keys.map((key) => order.indexOf(String(key).toLowerCase())).filter((at) => at !== -1);
+            return places.length ? Math.min(...places) : order.length;
+        },
+
+        // Puts the header icons and tabs in the user menu in one shared
+        // order, below Jellyfin's own items and a divider. Both are already
+        // sorted among themselves, so this only interleaves them (icons
+        // first where neither is listed).
+        arrangeUserMenu: function() {
+            const menu = document.getElementById('app-user-menu');
+            if (!menu) {
+                return;
+            }
+
+            const ours = Array.from(menu.querySelectorAll('.customTabsUserMenuIcon, .customTabsUserMenuTab'))
+                .filter((el) => el.__ctMenuRank !== undefined);
+            let divider = menu.querySelector('.customTabsUserMenuDivider');
+            if (!ours.length) {
+                if (divider) {
+                    divider.remove();
+                }
+                return;
+            }
+
+            if (!divider) {
+                const template = menu.querySelector('.MuiDivider-root');
+                if (template) {
+                    divider = template.cloneNode(true);
+                    divider.classList.add('customTabsUserMenuDivider');
+                }
+            }
+
+            const isTab = (el) => (el.__ctUserMenuTab !== undefined ? 1 : 0);
+            const desired = ours.slice().sort((a, b) => a.__ctMenuRank - b.__ctMenuRank || isTab(a) - isTab(b));
+            if (divider) {
+                desired.unshift(divider);
+            }
+
+            // Only checks that they sit together in this order, not that they
+            // are last: another plugin may add its own items after them
+            if (desired.every((el, i) => el.isConnected && (i === 0 || desired[i - 1].nextSibling === el))) {
+                return;
+            }
+            const list = ours[0].parentElement;
+            desired.forEach((el) => list.appendChild(el));
+        },
+
+        // Custom tabs with ShowInUserMenu, in the user menu order; ones it
+        // doesn't mention follow the tab order, then the header icon order
+        userMenuTabs: function() {
+            const order = (this.tabOrder || []).concat(this.headerIconOrder || []).map((key) => String(key).toLowerCase());
+            const rank = (config) => {
+                const at = config.Id ? order.indexOf(`custom:${config.Id}`.toLowerCase()) : -1;
+                return at === -1 ? order.length : at;
+            };
+            return (this.configs || [])
+                .map((config, index) => ({ config, index, menuRank: this.userMenuRank(config.Id ? [`custom:${config.Id}`] : []) }))
+                .filter((entry) => entry.config.ShowInUserMenu)
+                .sort((a, b) => a.menuRank - b.menuRank || rank(a.config) - rank(b.config) || a.index - b.index);
+        },
+
+        // One user menu item per such tab, below Jellyfin's own items
+        ensureUserMenuTabs: function() {
+            const menu = document.getElementById('app-user-menu');
+            if (!menu) {
+                return;
+            }
+
+            // Recognised by a property, not the class: another plugin may copy
+            // one of these items to make its own, class included
+            const existing = Array.from(menu.querySelectorAll('.customTabsUserMenuTab'))
+                .filter((el) => el.__ctUserMenuTab !== undefined);
+            const wanted = this.isAuthenticated() ? this.userMenuTabs() : [];
+            if (existing.length === wanted.length
+                && wanted.every((entry) => existing.some((el) => el.__ctUserMenuTab === entry.index))) {
+                return;
+            }
+            existing.forEach((el) => el.remove());
+
+            // A link item of Jellyfin's own (Profile)
+            const template = menu.querySelector('a.MuiMenuItem-root:not(.customTabsUserMenuIcon):not(.customTabsUserMenuTab):not(.customTabsSettingsLink)');
+            if (!wanted.length || !template) {
+                return;
+            }
+
+            this.ensureIconStyles();
+            const list = template.parentElement;
+            wanted.forEach(({ config, index, menuRank }) => {
+                const item = template.cloneNode(true);
+                item.__ctUserMenuTab = index;
+                item.__ctMenuRank = menuRank;
+                item.classList.add('customTabsUserMenuTab');
+                item.classList.remove('Mui-focusVisible', 'Mui-selected');
+                item.removeAttribute('id');
+                item.setAttribute('href', `#/home?tab=${index + 2}`);
+                item.setAttribute('tabindex', '-1');
+
+                const iconBox = item.querySelector('.MuiListItemIcon-root');
+                if (iconBox) {
+                    // Left empty without an icon, so the text lines up
+                    const icon = this.buildTabIcon(config);
+                    iconBox.replaceChildren(...(icon ? [icon] : []));
+                }
+
+                const text = item.querySelector('.MuiListItemText-root .MuiTypography-root') || item.querySelector('.MuiListItemText-root');
+                if (text) {
+                    text.textContent = config.Title;
+                }
+
+                // The link opens the tab; only closing the menu is left to do
+                item.addEventListener('click', () => {
+                    const backdrop = menu.querySelector('.MuiBackdrop-root');
+                    if (backdrop) {
+                        backdrop.click();
+                    }
+                });
+
+                // arrangeUserMenu puts it in its place
+                list.appendChild(item);
+            });
         },
 
         // The newer header's user menu, which stays in the page (hidden)
@@ -622,6 +1662,479 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
 
             anchor.after(item);
+        },
+
+        // --- Editable user menu -------------------------------------------------
+        // Settings: UserMenu (Enabled, RemoveDuplicates, Sections, Items). The
+        // newer header's menu is a React list that other plugins add entries
+        // to, so entries are only moved, hidden or restyled in place, never
+        // rebuilt; each entry is identified by "stock:<name>" (its original
+        // name without a trailing "(…)" count) or "custom:<id>" for ours.
+        userMenu: { Enabled: false, RemoveDuplicates: true, Sections: [], Items: [] },
+        menuParts: {},
+
+        applyUserMenuSettings: function(raw) {
+            const get = (o, name) => (o ? (o[name] !== undefined ? o[name] : o[name.charAt(0).toLowerCase() + name.slice(1)]) : undefined);
+            const arr = (v) => (Array.isArray(v) ? v : []);
+            const lower = (v) => String(v || '').toLowerCase();
+            this.userMenu = {
+                Enabled: !!get(raw, 'Enabled'),
+                RemoveDuplicates: get(raw, 'RemoveDuplicates') !== false,
+                Sections: arr(get(raw, 'Sections')).map((s) => ({
+                    Id: String(get(s, 'Id') || ''),
+                    Title: String(get(s, 'Title') || ''),
+                    Keys: arr(get(s, 'Keys')).map(lower)
+                })),
+                Items: arr(get(raw, 'Items')).map((i) => ({
+                    Key: lower(get(i, 'Key')),
+                    Title: String(get(i, 'Title') || '').trim(),
+                    Icon: String(get(i, 'Icon') || '').trim(),
+                    ImageUrl: String(get(i, 'ImageUrl') || '').trim(),
+                    TintImage: !!get(i, 'TintImage'),
+                    Hidden: !!get(i, 'Hidden'),
+                    Url: String(get(i, 'Url') || '').trim(),
+                    NewTab: !!get(i, 'NewTab'),
+                    AdminOnly: !!get(i, 'AdminOnly')
+                })).filter((i) => i.Key)
+            };
+        },
+
+        menuEntryLabel: function(el) {
+            const text = el.querySelector('.MuiListItemText-root') || el;
+            return (text.textContent || '').replace(/\s+/g, ' ').trim();
+        },
+
+        // The name an entry is known by: the first one seen, lower case, with
+        // a trailing "(1 waiting)" style count left off
+        menuEntryKey: function(el) {
+            const label = this.menuEntryLabel(el);
+            const base = label.replace(/\s*\([^)]*\)\s*$/, '');
+            // A copy of another entry (plugins make entries by cloning one)
+            // carries its key; a new name means a new entry. A name we gave
+            // the entry ourselves keeps its key.
+            if (el.dataset.ctMenuKey === undefined || (el.dataset.ctMenuBase !== base && el.dataset.ctMenuTitle !== label)) {
+                el.dataset.ctMenuKey = 'stock:' + base.toLowerCase();
+                el.dataset.ctMenuLabel = base;
+                el.dataset.ctMenuBase = base;
+                delete el.dataset.ctMenuTitle;
+            }
+            return el.dataset.ctMenuKey;
+        },
+
+        isMenuDivider: function(el) {
+            return el.tagName === 'HR' || el.getAttribute('role') === 'separator' || el.classList.contains('MuiDivider-root');
+        },
+
+        isMenuEntry: function(el) {
+            return !this.isMenuDivider(el) && !el.classList.contains('customTabsMenuHeading')
+                && (el.classList.contains('MuiMenuItem-root') || el.getAttribute('role') === 'menuitem');
+        },
+
+        safeMenuUrl: function(url) {
+            try {
+                const parsed = new URL(url, window.location.href);
+                return /^(https?:|mailto:)$/.test(parsed.protocol) ? url : '#';
+            } catch (e) {
+                return '#';
+            }
+        },
+
+        ensureUserMenuLayout: function() {
+            const menu = document.getElementById('app-user-menu');
+            const list = menu && (menu.querySelector('ul[role="menu"]') || menu.querySelector('ul.MuiList-root'));
+            if (!list) {
+                return;
+            }
+            this.ensureIconStyles();
+            const settings = this.userMenu || {};
+            if (settings.Enabled && this.userMenuPaused()) {
+                return;
+            }
+            const isAdmin = !!list.querySelector('a[href$="/dashboard"]');
+            const items = {};
+            (settings.Items || []).forEach((i) => { items[i.Key] = i; });
+
+            // Our own links first, so they take part like any other entry
+            if (settings.Enabled) {
+                this.syncCustomMenuEntries(list, settings, isAdmin);
+            }
+
+            const children = Array.from(list.children);
+            const entries = children.filter((el) => this.isMenuEntry(el));
+
+            // Remember the menu as other plugins make it, for the settings page
+            if (!settings.Enabled) {
+                this.recordUserMenu(children);
+            }
+
+            // Duplicates: one entry per name stays, also when plugins give
+            // them different addresses (two Watchlists). A tab shown in the
+            // menu wins, then the one that is showing already, so the choice
+            // doesn't change with the order entries arrive in.
+            const kept = {};
+            const rank = (el) => (el.classList.contains('customTabsUserMenuTab') ? 2 : 0)
+                + (el.classList.contains('customTabsMenuDup') ? 0 : 1);
+            if (settings.RemoveDuplicates !== false) {
+                entries.filter((el) => !el.dataset.ctCustomId).forEach((el) => {
+                    const key = this.menuEntryKey(el);
+                    if (!kept[key] || rank(el) > rank(kept[key])) {
+                        kept[key] = el;
+                    }
+                });
+            }
+            entries.forEach((el) => {
+                const dup = settings.RemoveDuplicates !== false && !el.dataset.ctCustomId && kept[this.menuEntryKey(el)] !== el;
+                el.classList.toggle('customTabsMenuDup', dup);
+            });
+
+            if (!settings.Enabled) {
+                return;
+            }
+
+            // Per-entry changes
+            entries.forEach((el) => {
+                const key = el.dataset.ctCustomId ? 'custom:' + el.dataset.ctCustomId : this.menuEntryKey(el);
+                const o = items[key];
+                el.classList.toggle('customTabsMenuHidden', !!(o && o.Hidden));
+                if (!el.dataset.ctCustomId) {
+                    this.undoMenuEntryLook(el, o);
+                }
+                if (o) {
+                    this.applyMenuEntryLook(el, o);
+                }
+            });
+
+            // Sections
+            const sections = (settings.Sections || []).filter((s) => s.Keys && s.Keys.length);
+            if (!sections.length) {
+                return;
+            }
+            const byKey = {};
+            entries.forEach((el) => {
+                const key = el.dataset.ctCustomId ? 'custom:' + el.dataset.ctCustomId : this.menuEntryKey(el);
+                if (!el.classList.contains('customTabsMenuDup') && !byKey[key]) {
+                    byKey[key] = el;
+                }
+            });
+            const isShown = (el) => !el.classList.contains('customTabsMenuHidden') && !el.classList.contains('customTabsMenuDup');
+            const used = new Set();
+            const layout = sections.map((s) => ({
+                section: s,
+                els: s.Keys.map((k) => byKey[k]).filter((el) => {
+                    if (!el || used.has(el)) {
+                        return false;
+                    }
+                    used.add(el);
+                    return true;
+                })
+            }));
+            // Entries no section lists go at the end of the last section
+            // (administrator-only ones go at the end of the section that holds
+            // the Dashboard link instead)
+            const loose = entries.filter((el) => !used.has(el) && isShown(el));
+            const adminKeys = this.adminMenuKeys();
+            const adminPart = layout.find((part) => part.section.Keys.some((k) => k === 'stock:dashboard' || adminKeys.indexOf(k) !== -1));
+            loose.forEach((el) => {
+                const href = el.getAttribute('href') || '';
+                const key = el.dataset.ctCustomId ? 'custom:' + el.dataset.ctCustomId : this.menuEntryKey(el);
+                const admin = adminKeys.indexOf(key) !== -1 || el.classList.contains('customTabsSettingsLink')
+                    || /\/(dashboard|metadata)(\?|$)|configurationpage/i.test(href)
+                    // KefinTweaks' own settings, which only administrators get
+                    || /KefinTweaksConfiguration/.test(el.getAttribute('data-kefin-custom-user-menu-link') || '');
+                (admin && adminPart ? adminPart : layout[layout.length - 1]).els.push(el);
+                used.add(el);
+            });
+
+            const desired = [];
+            let drawn = 0;
+            layout.forEach((part) => {
+                const visible = part.els.filter(isShown);
+                if (!visible.length) {
+                    return;
+                }
+                if (drawn > 0) {
+                    desired.push(this.menuPart(list, 'div' + drawn, 'divider'));
+                }
+                if (part.section.Title) {
+                    const heading = this.menuPart(list, 'head' + drawn, 'heading');
+                    if (heading.textContent !== part.section.Title) {
+                        heading.textContent = part.section.Title;
+                    }
+                    desired.push(heading);
+                }
+                desired.push(...part.els);
+                drawn++;
+            });
+            // Whatever is left (hidden entries, Jellyfin's own dividers)
+            children.forEach((el) => {
+                if (desired.indexOf(el) !== -1) {
+                    return;
+                }
+                if (el.classList.contains('customTabsMenuHeading') || el.classList.contains('customTabsMenuDivider')) {
+                    // a heading or divider of ours that the layout no longer uses
+                    el.remove();
+                } else {
+                    if (this.isMenuDivider(el)) {
+                        el.classList.add('customTabsMenuHidden');
+                    }
+                    desired.push(el);
+                }
+            });
+
+            const current = Array.from(list.children);
+            const same = current.length === desired.length && current.every((el, i) => el === desired[i]);
+            if (!same) {
+                this.noteUserMenuChange();
+                // Move only what is out of place
+                desired.forEach((el, i) => {
+                    if (list.children[i] !== el) {
+                        list.insertBefore(el, list.children[i] || null);
+                    }
+                });
+            }
+        },
+
+        // Another plugin may insist on its own place or name for an entry.
+        // Answering each of its changes with ours would go on forever and
+        // swallow clicks, so after many changes in a short time the menu is
+        // left alone for a while.
+        userMenuChanges: [],
+        userMenuPausedUntil: 0,
+
+        noteUserMenuChange: function() {
+            const now = Date.now();
+            this.userMenuChanges = this.userMenuChanges.filter((at) => now - at < 2000);
+            this.userMenuChanges.push(now);
+            if (this.userMenuChanges.length > 20) {
+                this.userMenuChanges = [];
+                this.userMenuPausedUntil = now + 60000;
+                console.warn('CustomTabs: something else keeps changing the user menu, leaving it alone for a minute');
+            }
+        },
+
+        userMenuPaused: function() {
+            return Date.now() < this.userMenuPausedUntil;
+        },
+
+        // Entries seen in the same group as the Dashboard link (the
+        // administrator-only part of the menu), from what was recorded
+        adminMenuKeys: function() {
+            try {
+                const seen = JSON.parse(window.localStorage.getItem('customTabs.userMenu') || 'null');
+                const group = ((seen && seen.sections) || []).find((section) => section.some((e) => e.key === 'stock:dashboard'));
+                return group ? group.map((e) => e.key) : [];
+            } catch (e) {
+                return [];
+            }
+        },
+
+        // Dividers and headings are ours; one per position, reused
+        menuPart: function(list, id, kind) {
+            let part = this.menuParts[id];
+            if (!part) {
+                if (kind === 'divider') {
+                    const native = Array.from(list.children).find((el) => this.isMenuDivider(el) && !el.classList.contains('customTabsMenuDivider'));
+                    part = native ? native.cloneNode(true) : document.createElement('li');
+                    part.classList.remove('customTabsMenuHidden');
+                    part.classList.add('customTabsMenuDivider');
+                    if (!native) {
+                        part.setAttribute('role', 'separator');
+                        part.style.cssText = 'height:0;margin:8px 0;border-bottom:1px solid rgba(128,128,128,.35);list-style:none;';
+                    }
+                } else {
+                    part = document.createElement('li');
+                    part.className = 'customTabsMenuHeading';
+                    part.setAttribute('role', 'presentation');
+                    part.style.cssText = 'padding:8px 16px 2px;font-size:.75rem;letter-spacing:.04em;text-transform:uppercase;opacity:.65;pointer-events:none;list-style:none;';
+                }
+                this.menuParts[id] = part;
+            }
+            return part;
+        },
+
+        // Puts back the original name or icon once it isn't changed any more
+        undoMenuEntryLook: function(el, o) {
+            if (el.dataset.ctMenuTitle && !(o && o.Title)) {
+                const target = el.querySelector('.MuiListItemText-root .MuiTypography-root') || el.querySelector('.MuiListItemText-root');
+                if (target && el.dataset.ctMenuLabel) {
+                    target.textContent = el.dataset.ctMenuLabel;
+                }
+                delete el.dataset.ctMenuTitle;
+            }
+            const icon = el.querySelector('.customTabsMenuIcon');
+            if (icon && !(o && (o.Icon || o.ImageUrl))) {
+                Array.from(icon.parentElement.children).forEach((child) => child.classList.remove('customTabsHidden'));
+                icon.remove();
+            }
+        },
+
+        applyMenuEntryLook: function(el, o) {
+            if (o.Title) {
+                const target = el.querySelector('.MuiListItemText-root .MuiTypography-root') || el.querySelector('.MuiListItemText-root');
+                if (target && target.textContent !== o.Title) {
+                    this.noteUserMenuChange();
+                    target.textContent = o.Title;
+                }
+                el.dataset.ctMenuTitle = o.Title;
+            }
+            if (!o.Icon && !o.ImageUrl) {
+                return;
+            }
+            const box = el.querySelector('.MuiListItemIcon-root');
+            if (!box) {
+                return;
+            }
+            const sig = `${o.ImageUrl}|${o.Icon}|${o.TintImage ? 't' : ''}`;
+            const existing = box.querySelector('.customTabsMenuIcon');
+            if (existing && existing.dataset.ctSig === sig) {
+                return;
+            }
+            const icon = this.buildTabIcon({ Icon: o.Icon, ImageUrl: o.ImageUrl, TintImage: o.TintImage });
+            if (!icon) {
+                return;
+            }
+            icon.classList.add('customTabsMenuIcon');
+            icon.dataset.ctSig = sig;
+            if (icon.classList.contains('material-icons')) {
+                icon.style.cssText = 'font-size:1.5rem;width:1em;height:1em;line-height:1;overflow:hidden;display:inline-block;';
+            }
+            Array.from(box.children).forEach((child) => {
+                if (child !== existing) {
+                    child.classList.add('customTabsHidden');
+                }
+            });
+            if (existing) {
+                existing.replaceWith(icon);
+            } else {
+                box.appendChild(icon);
+            }
+        },
+
+        // Adds the administrator's own links (cloned from a plain entry, like
+        // the Custom Tabs settings link) and removes ones that are gone
+        syncCustomMenuEntries: function(list, settings, isAdmin) {
+            const wanted = (settings.Items || []).filter((i) => i.Key.indexOf('custom:') === 0 && i.Url && (isAdmin || !i.AdminOnly));
+            const ids = wanted.map((i) => i.Key.substring('custom:'.length).replace(/[^a-z0-9]/g, ''));
+            Array.from(list.querySelectorAll('[data-ct-custom-id]')).forEach((el) => {
+                if (ids.indexOf(el.dataset.ctCustomId) === -1) {
+                    el.remove();
+                }
+            });
+            wanted.forEach((item) => {
+                const id = item.Key.substring('custom:'.length);
+                const href = this.safeMenuUrl(item.Url);
+                let el = list.querySelector('[data-ct-custom-id="' + id.replace(/[^a-z0-9]/g, '') + '"]');
+                if (!el) {
+                    const template = Array.from(list.children).find((c) => this.isMenuEntry(c) && c.tagName === 'A' && !c.dataset.ctCustomId && c.querySelector('.MuiListItemIcon-root'));
+                    if (!template) {
+                        return;
+                    }
+                    el = template.cloneNode(true);
+                    el.classList.remove('Mui-focusVisible', 'Mui-selected', 'customTabsSettingsLink', 'customTabsMenuHidden', 'customTabsMenuDup');
+                    ['id', 'data-ct-menu-key', 'data-ct-menu-label'].forEach((a) => el.removeAttribute(a));
+                    el.dataset.ctCustomId = id.replace(/[^a-z0-9]/g, '');
+                    el.setAttribute('tabindex', '-1');
+                    const iconBox = el.querySelector('.MuiListItemIcon-root');
+                    iconBox.replaceChildren();
+                    const text = el.querySelector('.MuiListItemText-root .MuiTypography-root') || el.querySelector('.MuiListItemText-root');
+                    text.textContent = item.Title || item.Url;
+                    el.addEventListener('click', () => {
+                        const backdrop = document.querySelector('#app-user-menu .MuiBackdrop-root');
+                        if (backdrop) {
+                            backdrop.click();
+                        }
+                    });
+                    list.appendChild(el);
+                }
+                if (el.getAttribute('href') !== href) {
+                    el.setAttribute('href', href);
+                }
+                if (item.NewTab) {
+                    el.setAttribute('target', '_blank');
+                    el.setAttribute('rel', 'noopener noreferrer');
+                } else {
+                    el.removeAttribute('target');
+                    el.removeAttribute('rel');
+                }
+                // Default icon for a link with none
+                if (!item.Icon && !item.ImageUrl) {
+                    item = Object.assign({}, item, { Icon: 'link' });
+                }
+                this.applyMenuEntryLook(el, item);
+            });
+        },
+
+        // The menu's sections and entries as other plugins make them, kept in
+        // this browser for the settings page to list
+        recordUserMenu: function(children) {
+            const sections = [];
+            let current = [];
+            children.forEach((el) => {
+                if (this.isMenuDivider(el)) {
+                    if (current.length) {
+                        sections.push(current);
+                        current = [];
+                    }
+                } else if (this.isMenuEntry(el) && !el.dataset.ctCustomId && !el.classList.contains('customTabsMenuDup')) {
+                    const key = this.menuEntryKey(el);
+                    if (!current.some((e) => e.key === key)) {
+                        current.push({ key: key, label: el.dataset.ctMenuLabel });
+                    }
+                }
+            });
+            if (current.length) {
+                sections.push(current);
+            }
+            if (!sections.length) {
+                return;
+            }
+            try {
+                // Other plugins add their entries after Jellyfin draws the
+                // menu, so one look may miss some: keep what was seen before
+                // and add what is new next to its neighbours
+                let known = [];
+                try {
+                    const old = JSON.parse(window.localStorage.getItem('customTabs.userMenu') || 'null');
+                    known = old && Array.isArray(old.sections) ? old.sections : [];
+                } catch (e) {
+                    known = [];
+                }
+                const find = (key) => {
+                    for (let s = 0; s < known.length; s++) {
+                        const i = known[s].findIndex((e) => e.key === key);
+                        if (i !== -1) {
+                            return [s, i];
+                        }
+                    }
+                    return null;
+                };
+                sections.forEach((section) => {
+                    section.forEach((entry, n) => {
+                        if (find(entry.key)) {
+                            return;
+                        }
+                        let at = null;
+                        for (let j = n - 1; j >= 0 && !at; j--) {
+                            const hit = find(section[j].key);
+                            at = hit && [hit[0], hit[1] + 1];
+                        }
+                        for (let j = n + 1; j < section.length && !at; j++) {
+                            at = find(section[j].key);
+                        }
+                        if (at) {
+                            known[at[0]].splice(at[1], 0, entry);
+                        } else {
+                            known.push([entry]);
+                        }
+                    });
+                });
+                const json = JSON.stringify({ sections: known });
+                if (window.localStorage.getItem('customTabs.userMenu') !== json) {
+                    window.localStorage.setItem('customTabs.userMenu', json);
+                }
+            } catch (e) {
+                // storage blocked: the settings page lists what it can
+            }
         },
 
         // The Settings page (mypreferencesmenu), which every layout has
@@ -970,13 +2483,35 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + '.customTabHeaderButton .customTabImage{height:24px;max-width:48px;display:block;}'
                 + '.customTabHeaderButton .customTabLabel{font-size:.875rem;white-space:nowrap;}'
                 + '.customTabHeaderButton[aria-current="page"]{background-color:rgba(255,255,255,.12);}'
-                + '.customTabsHidden,.customTabsEmptyWrapper{display:none !important;}'
+                + '.customTabsHidden,.customTabsEmptyWrapper,.customTabsMenuHidden,.customTabsMenuDup{display:none !important;}'
+                // Header icons moved to the user menu stay clickable by script and
+                // sit at the header's right edge, so their popups open there.
+                // Repeated class beats themes that size every header button.
+                + '.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu,'
+                + '.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu.customTabsInUserMenu :is(button,a,[role="button"]){position:absolute !important;right:0 !important;top:0 !important;'
+                + 'width:1px !important;height:1px !important;min-width:0 !important;min-height:0 !important;margin:0 !important;padding:0 !important;'
+                + 'opacity:0 !important;pointer-events:none !important;overflow:hidden !important;}'
+                + '.customTabsUserMenuTab .material-icons{font-size:1.5rem;}'
+                + '.customTabsUserMenuTab .customTabImage{width:24px;height:24px;}'
+                + '.customTabsUserMenuIcon .material-icons,.customTabsUserMenuIcon svg{font-size:1.5rem;width:1.5rem;height:1.5rem;}'
                 + '.customTabsIconOnly{margin-left:0 !important;margin-right:0 !important;}'
                 + '.customTabsOverrideIcon.material-icons{font-size:20px;}'
                 // Default icons are masks filled with the text colour
                 + '.customTabMaskIcon{display:inline-block;width:1.4em;height:1.4em;background-color:currentColor;vertical-align:middle;'
                 + '-webkit-mask:var(--ct-mask) center/contain no-repeat;mask:var(--ct-mask) center/contain no-repeat;}'
                 + '.MuiButton-startIcon>.customTabMaskIcon,.MuiListItemIcon-root>.customTabMaskIcon,.customTabHeaderButton>.customTabMaskIcon{width:22px;height:22px;}'
+                // (all widths) an empty first item with an auto margin takes the free space, so the
+                // icons sit against the avatar (a wrapper with display:contents ignores
+                // margins, which is why the first real item can't do this)
+                + '.customTabsIconGroup::before{content:"";flex:0 0 0;margin-left:auto;}'
+                // the "More" dropdown comes after every tab. It has to stay among
+                // them: Jellyfin adds tabs next to it, and failed (blanking the
+                // page) while it was moved in with the icons
+                + '.MuiToolbar-root>.MuiStack-root>[aria-controls="user-view-overflow-menu"]{order:99;}'
+                // Breadcrumbs sharing the header's row: centred, and cut short
+                // rather than pushing the icons out
+                + '.MuiToolbar-root>.customTabsInlineTrail{flex:0 1000 auto;width:auto !important;min-width:0;align-self:center;}'
+                + '.customTabsInlineTrail .kefinTweaks-breadcrumbs{display:block;padding:0 12px !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
                 // On narrow screens the header icons scroll sideways instead of
                 // running off the edge. The group is right-aligned with an auto
                 // margin rather than justify-content, so that when it overflows
@@ -987,7 +2522,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + 'overscroll-behavior-x:contain;padding-top:4px;padding-bottom:4px;}'
                 + '.customTabsIconGroup::-webkit-scrollbar{display:none;}'
                 + '.customTabsIconGroup>*{flex-shrink:0;}'
-                + '.customTabsIconGroup>:first-child{margin-left:auto;}'
+
                 + '.customTabsPinnedRight{flex-shrink:0;}'
                 + '}';
             document.head.appendChild(style);
@@ -1116,6 +2651,12 @@ if (typeof window.customTabsPlugin == 'undefined') {
         },
 
         // All keys an item can match in the saved order, best first
+        // Buttons and links inside (or being) a header item
+        headerControlsIn: function(item) {
+            const selector = 'button, a[href], [role="button"]';
+            return (item.matches(selector) ? [item] : []).concat(Array.from(item.querySelectorAll(selector)));
+        },
+
         headerIconKeys: function(item) {
             const ours = this.ourHeaderButtonIn(item);
             if (ours) {
@@ -1180,7 +2721,17 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // Jellyfin's (and other plugins') icons switched off on the
             // settings page; matched on any of their names
             const hiddenIcons = this.hiddenHeaderIcons || [];
+            const menuIcons = this.userMenuHeaderIcons || [];
             const hiddenInHeader = this.hiddenTabs || [];
+            // The header fills in while the page loads, so an element that held a
+            // single icon a moment ago (and was moved to the user menu) can turn
+            // out to hold several. Only single icons are ever moved.
+            document.querySelectorAll('.customTabsInUserMenu').forEach((el) => {
+                if (this.headerControlsIn(el).length > 1) {
+                    el.classList.remove('customTabsInUserMenu');
+                }
+            });
+
             items.forEach((item) => {
                 if (this.ourHeaderButtonIn(item)) {
                     // A custom tab placed as a header icon, left out of the header
@@ -1188,9 +2739,28 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     item.classList.toggle('customTabsHidden', keys.some((key) => hiddenInHeader.indexOf(key) !== -1));
                     return;
                 }
+                const keys = this.headerIconKeys(item);
                 const hide = hiddenIcons.length > 0
-                    && this.headerIconKeys(item).some((key) => hiddenIcons.indexOf(key) !== -1);
+                    && keys.some((key) => hiddenIcons.indexOf(key) !== -1);
                 item.classList.toggle('customTabsHidden', hide);
+                // Moved to the user menu: kept in the page (its popup opens
+                // from it) but out of sight
+                // A group of several icons (another plugin's tray) is never
+                // moved as a whole: its single icons are looked at one by one
+                const controls = this.headerControlsIn(item);
+                if (controls.length <= 1) {
+                    const inMenu = !hide && menuIcons.length > 0
+                        && keys.some((key) => menuIcons.indexOf(key) !== -1);
+                    item.classList.toggle('customTabsInUserMenu', inMenu);
+                } else {
+                    item.classList.remove('customTabsInUserMenu');
+                    controls.forEach((control) => {
+                        const own = controls.some((other) => other !== control && control.contains(other))
+                            ? [] : this.headerIconKeys(control);
+                        control.classList.toggle('customTabsInUserMenu', !hide && menuIcons.length > 0
+                            && own.some((key) => menuIcons.indexOf(key) !== -1));
+                    });
+                }
             });
 
             // Icons inside the tab bar never belong there: Jellyfin Enhanced
@@ -1341,6 +2911,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // can end up in there too (Jellyfin Enhanced's tray can)
             const isLeftControl = (el) => this.isHeaderMenuButton(el) || this.isHeaderBackButton(el)
                 || this.isUserMenuControl(el)
+                || el.getAttribute('aria-controls') === 'user-view-overflow-menu'
                 || this.isHomeLink(el) || (bar && bar.contains(el) && !this.isIconControl(el))
                 || (beforeBar(el) && this.isHeaderLogo(el));
             controls = allControls.filter((el) => !isLeftControl(el));
@@ -1685,11 +3256,45 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
         // A built-in tab's original label, remembered the first time it is
         // seen, so a renamed tab keeps its key for ordering and hiding
+        stockLabels: new WeakMap(),
+
         stockLabel: function(el) {
-            if (el.dataset.ctLabel === undefined) {
-                el.dataset.ctLabel = this.normaliseLabel(el.textContent);
+            if (!this.stockLabels.has(el)) {
+                // Other plugins make their tabs by copying one of Jellyfin's,
+                // and the copy comes with what was done to the original
+                if (el.dataset.ctLabel !== undefined) {
+                    this.cleanCopiedTab(el);
+                }
+                const label = this.normaliseLabel(el.textContent);
+                this.stockLabels.set(el, label);
+                el.dataset.ctLabel = label;
             }
-            return el.dataset.ctLabel;
+            return this.stockLabels.get(el);
+        },
+
+        // Takes our changes to the original off a copy of a tab
+        cleanCopiedTab: function(el) {
+            const link = el.tagName === 'A' ? el : (el.querySelector('a') || el);
+            if (link.dataset.ctTitled) {
+                link.removeAttribute('title');
+                link.removeAttribute('aria-label');
+                delete link.dataset.ctTitled;
+            }
+            const icon = link.querySelector('.customTabsOverrideIcon');
+            if (icon && icon.classList.contains('material-icons')) {
+                // The other plugin has put its own icon in this one
+                Array.from(icon.parentElement.children).forEach((child) => {
+                    if (child !== icon) {
+                        child.remove();
+                    }
+                });
+                icon.classList.remove('customTabsOverrideIcon');
+                delete icon.dataset.ctSig;
+            } else if (icon) {
+                icon.remove();
+            }
+            [el].concat(Array.from(el.querySelectorAll('.customTabsHidden, .customTabsIconOnly')))
+                .forEach((node) => node.classList.remove('customTabsHidden', 'customTabsIconOnly'));
         },
 
         // Applies the settings page's changes to one of Jellyfin's own tabs:
@@ -1874,7 +3479,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // menu must stay above, so the end of the toolbar is not enough.
             const shown = (el) => el !== top && el.tagName !== 'STYLE' && el.tagName !== 'SCRIPT'
                 && el.getClientRects().length > 0;
-            const others = Array.from(row.children).filter(shown);
+            this.placeBreadcrumbs(row, top);
+            const others = Array.from(row.children).filter((el) => shown(el) && !el.matches(this.breadcrumbSelector));
             const menuButton = others.find((el) => this.isHeaderMenuButton(el));
             const reference = menuButton || others[0];
             if (reference) {
@@ -1896,6 +3502,38 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
             top.classList.add('customTabsPinnedRight');
             this.mirrorHeaderInset(row, userMenu);
+        },
+
+        breadcrumbSelector: '.kefinTweaks-breadcrumbs-wrapper',
+
+        // KefinTweaks adds its breadcrumbs at the very end of the header,
+        // where they wrap onto a second row. When a theme keeps the header on
+        // one row they end up beside the user menu instead. Between the icons and the user menu they'd be
+        // taken for the icon row by plugins that look for it there (Jellyfin
+        // Enhanced), so on a single row they go right after the tabs.
+        placeBreadcrumbs: function(row, userItem) {
+            const trail = row.querySelector(':scope > ' + this.breadcrumbSelector);
+            if (!trail || !trail.getClientRects().length) {
+                return;
+            }
+            const bar = this.getModernBar();
+            const first = Array.from(row.children).find((el) => el !== trail && el !== userItem && el.getClientRects().length > 0);
+            if (!first) {
+                return;
+            }
+            const line = first.getBoundingClientRect();
+            const onTopRow = (el) => {
+                const box = el.getBoundingClientRect();
+                return box.top < line.bottom && box.bottom > line.top;
+            };
+            const start = bar && bar.parentElement === row ? bar : first;
+            const oneRow = getComputedStyle(row).flexWrap === 'nowrap' || (onTopRow(trail) && onTopRow(userItem));
+            if (oneRow && trail.previousElementSibling !== start) {
+                start.after(trail);
+            } else if (!oneRow && trail !== row.lastElementChild) {
+                row.appendChild(trail);
+            }
+            trail.classList.toggle('customTabsInlineTrail', oneRow);
         },
 
         // Jellyfin pads the home header's sides by 3.3% of the window, but
@@ -1947,7 +3585,28 @@ if (typeof window.customTabsPlugin == 'undefined') {
                         delete el.dataset.ctInset;
                     });
                     this.scheduleModernSync();
+                    // once the resize has settled (no polling, one short timer)
+                    window.clearTimeout(this.strayMoreTimer);
+                    this.strayMoreTimer = window.setTimeout(() => this.hideStrayMore(), 250);
                 });
+            }
+        },
+
+        // After a resize Jellyfin can leave its "More" button showing with no
+        // tabs beside it (a reload doesn't show it). Without the tab bar there is
+        // nothing for it to hold, so it is hidden until the tab bar is back.
+        hideStrayMore: function() {
+            const toolbar = document.querySelector('.MuiAppBar-root .MuiToolbar-root');
+            const more = toolbar && toolbar.querySelector('[aria-controls="user-view-overflow-menu"]');
+            if (!more) {
+                return;
+            }
+            const hasTabs = !!toolbar.querySelector(':scope > .MuiStack-root');
+            const hidden = more.style.display === 'none';
+            if (!hasTabs && !hidden) {
+                more.style.display = 'none';
+            } else if (hasTabs && hidden) {
+                more.style.removeProperty('display');
             }
         },
 
@@ -2333,6 +3992,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
     });
 
     window.customTabsPlugin.startServerName();
+    window.customTabsPlugin.startLogoHome();
+    window.customTabsPlugin.startPhoneMore();
+    window.customTabsPlugin.startLeftMore();
     window.customTabsPlugin.startHeaderFade();
     console.log('CustomTabs: Plugin setup complete');
 }

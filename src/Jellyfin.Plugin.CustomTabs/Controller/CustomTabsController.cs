@@ -28,10 +28,13 @@ namespace Jellyfin.Plugin.CustomTabs.Controller
                 HeaderIcons = config.HeaderIconOrder,
                 HiddenTabs = config.HiddenTabs,
                 HiddenHeaderIcons = config.HiddenHeaderIcons,
+                UserMenuHeaderIcons = config.UserMenuHeaderIcons,
+                UserMenuOrder = config.UserMenuOrder,
                 HiddenDrawerTabs = config.HiddenDrawerTabs,
                 TabOverrides = config.TabOverrides,
                 ShowSettingsLink = config.ShowSettingsLink,
-                FadeInHeader = config.FadeInHeader
+                FadeInHeader = config.FadeInHeader,
+                UserMenu = config.UserMenu
             });
         }
 
