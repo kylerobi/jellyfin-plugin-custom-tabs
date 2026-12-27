@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-custom-tabs/main/src/logo.png",
     "versions": [
       {
+        "version": "1.1.0.273",
+        "changelog": "- On phones, the header now shows the same icons every time, on every page, with one More button instead of two when Jellyfin Enhanced is installed.\n- The phone header adjusts right away when you switch KefinTweaks skins, and its More button no longer shows as a white box with some skins.\n- Tablets, sideways phones and small windows: header icons that don't fit now go into one More button instead of being cut off or showing two More buttons.\n- Header icons you hide in the settings no longer come back when Jellyfin Enhanced is installed, and Search no longer pops back into the header on the search page.\n- KefinTweaks' desktop menu button no longer covers the logo with some skins.\n- A safety net keeps the page from going blank when the window is resized while another add-on, such as KefinTweaks, has moved something in the header. It does nothing when everything is in place.\n- After signing out, Requests, Calendar and Seerr icons no longer stay in the sign-in page's header.\n- Nothing about your tabs is shown or kept in the browser when nobody is signed in: saved tab settings are cleared at sign-out, and the number of tabs can no longer be seen without signing in.\n- In the TV layout, custom tabs open properly again instead of all showing at once on the home page.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-custom-tabs/releases/download/beta-1.1.0.273/custom-tabs_1.1.0.273.zip",
+        "checksum": "59cd3f410f7bb735a3fb57dd53337f8b",
+        "timestamp": "2026-12-27T02:35:12Z"
+      },
+      {
         "version": "1.1.0.272",
         "changelog": "- On phones, the header now shows the same icons every time, on every page, with one More button instead of two when Jellyfin Enhanced is installed.\n- The phone header adjusts right away when you switch KefinTweaks skins, and its More button no longer shows as a white box with some skins.\n- Tablets, sideways phones and small windows: header icons that don't fit now go into one More button instead of being cut off or showing two More buttons.\n- Header icons you hide in the settings no longer come back when Jellyfin Enhanced is installed, and Search no longer pops back into the header on the search page.\n- KefinTweaks' desktop menu button no longer covers the logo with some skins.\n- A safety net keeps the page from going blank when the window is resized while another add-on, such as KefinTweaks, has moved something in the header. It does nothing when everything is in place.\n- After signing out, Requests, Calendar and Seerr icons no longer stay in the sign-in page's header.",
         "targetAbi": "12.0.0.0",
