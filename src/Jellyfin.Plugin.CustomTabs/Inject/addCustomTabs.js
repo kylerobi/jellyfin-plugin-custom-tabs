@@ -193,7 +193,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
         // row clicks it (as the user-menu icons do), so other plugins' buttons keep
         // working. It runs on load, on resize and when the icon row changes; there
         // is no timer loop. On wider screens every icon stays in the row and "More"
-        // only appears when they don't fit beside the tabs.
+        // only appears when they don't fit beside the tabs. If one icon is left and
+        // the tabs still take too much room, the last tabs move into it as well.
         // Icons come and go by being added, or by plugins switching them on
         // (Jellyfin Enhanced marks its row data-ready once its icons may show)
         phoneMoreWatchFor: { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-ready', 'class'] },
@@ -229,6 +230,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // KefinTweaks pins its desktop menu button to the window's corner, on top of
                 // the logo unless the header leaves room for it: see clearMenuButton
                 + 'html.customTabsMenuInline .MuiToolbar-root>button[data-kefin-desktop-hamburger]{position:static !important;margin-right:.3rem !important;}'
+                // Names stay on one line, so the header shows its real width when it is measured
+                + 'html.customTabsFold .MuiAppBar-root .MuiToolbar-root>.MuiStack-root>:is(a,button){white-space:nowrap;flex-shrink:0;}'
                 + '.customTabsPhoneMore[hidden]{display:none !important;}'
                 + 'html.customTabsSignedOut .MuiAppBar-root [id^="je-native-tab-link"]:not(#customTabs):not(#customTabs){display:none !important;}'
                 // KefinTweaks' desktop menu, which lists the libraries,
@@ -247,7 +250,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + 'backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 12px 32px -8px rgba(0,0,0,.7);}'
                 + '#customTabsPhoneMoreMenu button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:.8rem;width:100%;'
                 + 'padding:.7rem .9rem;border-radius:.75rem;font-size:15px;cursor:pointer;-webkit-tap-highlight-color:transparent;}'
-                + '#customTabsPhoneMoreMenu button:active,#customTabsPhoneMoreMenu button:focus-visible{background:rgba(255,255,255,.12);}'
+                + '#customTabsPhoneMoreMenu button:active,#customTabsPhoneMoreMenu button:focus-visible,#customTabsPhoneMoreMenu button[aria-current]{background:rgba(255,255,255,.12);}'
                 + '#customTabsPhoneMoreMenu svg,#customTabsPhoneMoreMenu .material-icons{width:1.4rem;height:1.4rem;font-size:1.4rem;flex:0 0 auto;}';
             document.head.appendChild(style);
 
@@ -458,8 +461,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
             root.classList.toggle('customTabsPhone', phone);
             root.classList.add('customTabsFold');
             this.clearMenuButton(toolbar);
-            group.classList.add('customTabsPhoneGroup', 'customTabsMeasuring');
-            group.querySelectorAll('.customTabsPhoneHidden').forEach((el) => el.classList.remove('customTabsPhoneHidden'));
+            group.classList.add('customTabsPhoneGroup');
+            toolbar.classList.add('customTabsMeasuring');
+            toolbar.querySelectorAll('.customTabsPhoneHidden').forEach((el) => el.classList.remove('customTabsPhoneHidden'));
 
             // Another script can copy header buttons, copies of this one included: keep one
             const existing = Array.from(toolbar.querySelectorAll('.customTabsPhoneMore'));
@@ -500,13 +504,15 @@ if (typeof window.customTabsPlugin == 'undefined') {
             } else {
                 this.phoneMoreHidden = [];
             }
+            this.foldedTabs = phone ? [] : this.foldTabs(toolbar, group, items, more);
+            this.phoneMoreHidden = this.foldedTabs.concat(this.phoneMoreHidden);
             if (this.phoneMoreHidden.length === 0) {
                 this.closePhoneMore();
             }
 
             // Reading a size applies the changes before animations are allowed again
             void group.offsetWidth;
-            group.classList.remove('customTabsMeasuring');
+            toolbar.classList.remove('customTabsMeasuring');
 
             if (this.phoneMoreObserver && this.phoneMoreWatched) {
                 this.phoneMoreObserver.observe(this.phoneMoreWatched, this.phoneMoreWatchFor);
@@ -545,26 +551,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
         // The same on wider screens: as many as fit between the tabs and the profile picture
         wideIconsToKeep: function(toolbar, group, items, more) {
-            const left = Math.max(0, ...Array.from(toolbar.querySelectorAll(':scope > button, :scope > a, :scope > .MuiStack-root > *'))
-                .filter((el) => el.offsetWidth > 4 && !el.querySelector('.MuiAvatar-root'))
-                .map((el) => el.getBoundingClientRect().right));
-            // On pages with breadcrumbs the header may wrap: icons that don't fit
-            // drop to a second row instead of running over the tabs
-            const leadItem = toolbar.querySelector(':scope > .MuiStack-root, :scope > button');
-            const sameRow = (a, b) => a.top < b.bottom && a.bottom > b.top;
-            const fits = (first) => {
-                const box = group.getBoundingClientRect();
-                const lead = leadItem && leadItem.offsetWidth ? leadItem.getBoundingClientRect() : null;
-                if (lead && (!sameRow(lead, box) || !sameRow(lead, toolbar.querySelector('.MuiAvatar-root').getBoundingClientRect()))) {
-                    return false;
-                }
-                const row = toolbar.getBoundingClientRect();
-                const last = toolbar.querySelector('.MuiAvatar-root').getBoundingClientRect();
-                const start = first.getBoundingClientRect().left;
-                return start >= left - 1 && start >= box.left - 1 && group.scrollWidth <= group.clientWidth + 1
-                    && items[items.length - 1].getBoundingClientRect().right <= last.left + 2 && last.right <= row.right + 1;
-            };
-            if (!items.length || fits(items[0])) {
+            if (!items.length || this.wideHeaderFits(toolbar, group, items, more)) {
                 return items.length;
             }
             more.hidden = false;
@@ -572,13 +559,71 @@ if (typeof window.customTabsPlugin == 'undefined') {
             while (keep > 1) {
                 items[items.length - keep].classList.add('customTabsPhoneHidden');
                 keep--;
-                if (fits(more)) {
+                if (this.wideHeaderFits(toolbar, group, items, more)) {
                     break;
                 }
             }
             more.hidden = true;
             items.forEach((el) => el.classList.remove('customTabsPhoneHidden'));
             return keep;
+        },
+
+        // Whether tabs, icons and profile picture sit on one row without running
+        // into each other
+        wideHeaderFits: function(toolbar, group, items, more) {
+            const left = Math.max(0, ...Array.from(toolbar.querySelectorAll(':scope > button, :scope > a, :scope > .MuiStack-root > *'))
+                .filter((el) => el.offsetWidth > 4 && !el.querySelector('.MuiAvatar-root'))
+                .map((el) => el.getBoundingClientRect().right));
+            // On pages with breadcrumbs the header may wrap: icons that don't fit
+            // drop to a second row instead of running over the tabs
+            const leadItem = toolbar.querySelector(':scope > .MuiStack-root, :scope > button');
+            const sameRow = (a, b) => a.top < b.bottom && a.bottom > b.top;
+            const lead = leadItem && leadItem.offsetWidth ? leadItem.getBoundingClientRect() : null;
+            const row = toolbar.getBoundingClientRect();
+            const last = toolbar.querySelector('.MuiAvatar-root').getBoundingClientRect();
+            if (last.right > row.right + 1 || (lead && !sameRow(lead, last))) {
+                return false;
+            }
+            // The More button can still be where the last layout put it, with icons on
+            // both sides, so the leftmost of all that show counts
+            const shown = items.filter((el) => !el.classList.contains('customTabsPhoneHidden')).concat(more.hidden ? [] : [more]);
+            const box = group.getBoundingClientRect();
+            // Some skins put the profile picture on the left: then the row's end is the limit
+            const end = last.left >= box.left ? last.left : row.right;
+            if (!shown.length) {
+                return left <= end + 1;
+            }
+            const start = Math.min(...shown.map((el) => el.getBoundingClientRect().left));
+            return (!lead || sameRow(lead, box)) && start >= left - 1 && start >= box.left - 1 && group.scrollWidth <= group.clientWidth + 1
+                && (!items.length || items[items.length - 1].getBoundingClientRect().right <= end + 2);
+        },
+
+        // Folds the last tabs of the bar into the More menu for as long as the
+        // header is too full even with a single icon left. The logo and Jellyfin's
+        // own More button stay. If no tab makes a difference (a skin that gives the
+        // tabs a row of their own, for one), all of them stay.
+        foldTabs: function(toolbar, group, items, more) {
+            const stack = toolbar.querySelector(':scope > .MuiStack-root');
+            if (!stack || this.wideHeaderFits(toolbar, group, items, more)) {
+                return [];
+            }
+            const tabs = Array.from(stack.children)
+                .filter((el) => el.offsetWidth > 4 && !this.isHeaderLogo(el) && el.getAttribute('aria-controls') !== 'user-view-overflow-menu')
+                .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+            const wasHidden = more.hidden;
+            more.hidden = false;
+            const folded = [];
+            while (tabs.length) {
+                const tab = tabs.pop();
+                tab.classList.add('customTabsPhoneHidden');
+                folded.unshift(tab);
+                if (this.wideHeaderFits(toolbar, group, items, more)) {
+                    return folded;
+                }
+            }
+            folded.forEach((el) => el.classList.remove('customTabsPhoneHidden'));
+            more.hidden = wasHidden;
+            return [];
         },
 
         clearMenuButton: function(toolbar) {
@@ -635,7 +680,11 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 this.closePhoneMore();
                 return;
             }
-            const entries = (this.phoneMoreHidden || []).map((button) => ({ button, label: this.nativeButtonLabel(button) || '' }));
+            const entries = (this.phoneMoreHidden || []).map((button) => {
+                const isTab = (this.foldedTabs || []).indexOf(button) !== -1;
+                const name = isTab ? this.foldedTabName(button) : '';
+                return { button, isTab, label: name || this.nativeButtonLabel(button) || '' };
+            });
             if (!entries.length) {
                 return;
             }
@@ -659,14 +708,26 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 }
                 const named = entry.button.matches('[aria-label], [title]') ? entry.button
                     : entry.button.querySelector('[aria-label], [title]');
-                const shown = (named && (named.getAttribute('aria-label') || named.getAttribute('title'))) || entry.label || 'Open';
+                const shown = (!entry.isTab && named && (named.getAttribute('aria-label') || named.getAttribute('title'))) || entry.label || 'Open';
                 const text = document.createElement('span');
                 text.textContent = shown.charAt(0).toUpperCase() + shown.slice(1);
                 row.appendChild(text);
+                if (entry.isTab && entry.button.matches('.customTabsActiveTab, .MuiButton-colorPrimary, [aria-current="page"]')) {
+                    row.setAttribute('aria-current', 'page');
+                }
                 row.addEventListener('click', (e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     this.closePhoneMore();
+                    if (entry.isTab) {
+                        const tab = entry.button.isConnected ? entry.button
+                            : (this.foldedTabs || []).find((el) => this.foldedTabName(el) === entry.label);
+                        const link = tab && (tab.matches('button, a') ? tab : tab.querySelector('button, a'));
+                        if (link) {
+                            link.click();
+                        }
+                        return;
+                    }
                     // Find it again: plugins may have re-rendered the button
                     const group = more.parentElement;
                     const target = (group && this.phoneIconItems2(group).find((b) => (this.nativeButtonLabel(b) || '') === entry.label)) || entry.button;
@@ -700,6 +761,14 @@ if (typeof window.customTabsPlugin == 'undefined') {
             document.addEventListener('click', this.phoneMoreDismiss, true);
             document.addEventListener('keydown', this.phoneMoreDismiss, true);
             window.addEventListener('hashchange', this.phoneMoreDismiss);
+        },
+
+        // The name a folded tab has in the More menu: its text, without the icon
+        // font's glyph names, or its tooltip when only its icon shows
+        foldedTabName: function(tab) {
+            const copy = tab.cloneNode(true);
+            copy.querySelectorAll('.material-icons, [class*="material-symbols"], [aria-hidden="true"]').forEach((el) => el.remove());
+            return copy.textContent.trim() || tab.getAttribute('title') || tab.getAttribute('aria-label') || '';
         },
 
         // All the group's icon controls, hidden ones included
@@ -878,6 +947,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
             if (this.leftMoreObserver) {
                 this.leftMoreObserver.disconnect();
             }
+            // Tabs folded into the More menu count here as if they were in the bar,
+            // or their room would be given to tabs that then have to be folded too
+            const folded = (this.foldedTabs || []).filter((el) => el.classList.contains('customTabsPhoneHidden'));
+            folded.forEach((el) => el.classList.remove('customTabsPhoneHidden'));
             try {
                 const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
                 const stack = toolbar && toolbar.querySelector(':scope > .MuiStack-root');
@@ -973,6 +1046,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 });
                 more.classList.toggle('customTabsMoreGone', !full);
             } finally {
+                folded.forEach((el) => el.classList.add('customTabsPhoneHidden'));
                 if (this.leftMoreObserver && this.leftMoreWatched) {
                     this.leftMoreObserver.observe(this.leftMoreWatched, { childList: true, subtree: true });
                 }
