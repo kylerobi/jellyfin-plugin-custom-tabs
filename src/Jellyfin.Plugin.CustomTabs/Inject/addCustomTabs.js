@@ -214,7 +214,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // Some icons animate every change, their size included: not while they
                 // are being measured or folded away
                 + '.customTabsMeasuring.customTabsMeasuring.customTabsMeasuring *{transition:none !important;}'
-                + '.customTabsPhoneHidden.customTabsPhoneHidden.customTabsPhoneHidden{transition:none !important;position:absolute !important;right:0 !important;top:0 !important;'
+                // (:not(#...) matches everything and makes this stronger than custom CSS that
+                // sizes every icon, which left the opened one showing behind the profile picture)
+                + '.customTabsPhoneHidden:not(#customTabs):not(#customTabs){transition:none !important;position:absolute !important;right:0 !important;top:0 !important;'
                 + 'width:1px !important;height:1px !important;min-width:0 !important;min-height:0 !important;margin:0 !important;padding:0 !important;'
                 + 'opacity:0 !important;pointer-events:none !important;overflow:hidden !important;}'
                 // Jellyfin Enhanced folds its own icons into a second "more" button by
@@ -487,6 +489,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             more.hidden = true;
 
             const items = this.phoneIconItems(group);
+            const before = this.phoneMoreHidden || [];
             const keep = phone ? this.phoneIconsToKeep(group, items, more, moreWidth) : this.wideIconsToKeep(toolbar, group, items, more);
             if (items.length - keep > 0) {
                 const hidden = items.slice(0, items.length - keep);
@@ -506,7 +509,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
             this.foldedTabs = phone ? [] : this.foldTabs(toolbar, group, items, more);
             this.phoneMoreHidden = this.foldedTabs.concat(this.phoneMoreHidden);
-            if (this.phoneMoreHidden.length === 0) {
+            // An open menu lists what was folded before: close it if some of that is back in the row
+            if (!this.phoneMoreHidden.length || before.some((el) => el.isConnected && this.phoneMoreHidden.indexOf(el) === -1)) {
                 this.closePhoneMore();
             }
 
@@ -3142,8 +3146,12 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 }
                 const anchor = items.find((item) => !this.ourHeaderButtonIn(item) && !misplaced(item)
                     && item.parentElement === container) || null;
+                const next = (el) => {
+                    const after = el.nextElementSibling;
+                    return after && after.classList.contains('customTabsPhoneMore') ? after.nextElementSibling : after;
+                };
                 const together = moving.every((el, i) => el.parentElement === container
-                    && el.nextElementSibling === (i + 1 < moving.length ? moving[i + 1] : anchor));
+                    && next(el) === (i + 1 < moving.length ? moving[i + 1] : anchor));
                 if (!together) {
                     moving.forEach((el) => container.insertBefore(el, anchor));
                 }
@@ -3256,7 +3264,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const root = toolbar.closest('header.MuiAppBar-root') || toolbar;
             const selector = 'button, a[href], [role="button"]';
             const allControls = Array.from(root.querySelectorAll(selector))
-                .filter((el) => !(el.parentElement && el.parentElement.closest(selector)));
+                // The More button is ours and goes wherever the folding puts it: taken for
+                // an icon, new header buttons were copied from it and icons were moved
+                // to and fro around it
+                .filter((el) => !(el.parentElement && el.parentElement.closest(selector)) && !el.classList.contains('customTabsPhoneMore'));
             let controls = allControls;
 
             // Every control in the toolbar is a header icon except the menu
