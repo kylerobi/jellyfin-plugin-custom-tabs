@@ -1,160 +1,254 @@
 <h1 align="center">Custom Tabs</h1>
 <h2 align="center">A Jellyfin Plugin</h2>
 <p align="center">
-    <img alt="Logo" src="https://raw.githubusercontent.com/IAmParadox27/jellyfin-plugin-custom-tabs/main/src/logo.png" />
+    <img alt="Logo" src="src/logo.png" width="420" />
     <br />
-	<br />
-	<a href="https://github.com/IAmParadox27/jellyfin-plugin-custom-tabs">
-		<img alt="GPL 3.0 License" src="https://img.shields.io/github/license/IAmParadox27/jellyfin-plugin-custom-tabs.svg" />
-	</a>
-	<a href="https://github.com/IAmParadox27/jellyfin-plugin-custom-tabs/releases">
-		<img alt="Current Release" src="https://img.shields.io/github/release/IAmParadox27/jellyfin-plugin-custom-tabs.svg" />
-	</a>
+    <br />
+    <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/kylerobi/jellyfin-plugin-custom-tabs.svg" /></a>
+    <a href="https://github.com/kylerobi/jellyfin-plugin-custom-tabs/releases/latest"><img alt="Current release" src="https://img.shields.io/github/v/release/kylerobi/jellyfin-plugin-custom-tabs.svg" /></a>
 </p>
 
-## Development Update - 20th August 2025
-
-Hey all! Things are changing with my plugins are more and more people start to use them and report issues. In order to make it easier for me to manage I'm splitting bugs and features into different areas. For feature requests please head over to <a href="https://features.iamparadox.dev/">https://features.iamparadox.dev/</a> where you'll be able to signin with GitHub and make a feature request. For bugs please report them on the relevant GitHub repo and they will be added to the <a href="https://github.com/users/IAmParadox27/projects/1/views/1">project board</a> when I've seen them. I've found myself struggling to know when issues are made and such recently so I'm also planning to create a system that will monitor a particular view for new issues that come up and send me a notification which should hopefully allow me to keep more up to date and act faster on various issues.
-
-As with a lot of devs, I am very momentum based in my personal life coding and there are often times when these projects may appear dormant, I assure you now that I don't plan to let these projects go stale for a long time, there just might be times where there isn't an update or response for a couple weeks, but I'll try to keep that better than it has been. With all new releases to Jellyfin I will be updating as soon as possible, I have already made a start on 10.11.0 and will release an update to my plugins hopefully not long after that version is officially released!
-
-## Introduction
-Custom Tabs is a Jellyfin plugin which allows users to add custom tabs, reorder all tabs, and change icons for all tabs to the horizontal bar at the top of the web client. A common use for this it to add a "Requests" tab.
-
-The plugin has been inspired by, and makes use of the work done by, <a href="https://github.com/BobHasNoSoul/jellyfin-mods?tab=readme-ov-file#add-requests-tab">BobHasNoSoul</a>.
-
-## Screenshot
-
-Screenshots are from a stock Jellyfin 12.4 web client with no custom CSS.
+Custom Tabs adds your own tabs to the Jellyfin web client, such as a request page, a calendar or a help page. It also lets you arrange the rest of the navigation: the order, names and icons of Jellyfin's own tabs, the header icons, the left menu and the user menu. Everything is set up on one page in the Dashboard.
 
 <p align="center">
-  <img src="docs/screenshots/settings.png" width="720" alt="The Custom Tabs settings page: buttons for its sections at the top, a custom tab's card, and the Save button at the bottom">
+  <img src="docs/screenshots/home.png" width="800" alt="The Jellyfin home page with Requests, Calendar and Stats tabs beside the libraries, and a Help icon beside the search button">
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/user-menu.png" width="720" alt="The User menu section: the order of the entries added to the user menu, the option to hide entries that appear twice, and the option to edit the whole user menu with your own sections and links">
-</p>
+*Requests, Calendar, Stats and the Help icon are custom tabs. All screenshots show a stock Jellyfin 12.4 with no custom CSS and made-up titles.*
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Installation](#installation)
+- [Getting started](#getting-started)
+- [Settings](#settings): [My tabs](#my-tabs), [Tab order](#tab-order), [Header icons](#header-icons), [Left menu](#left-menu), [User menu](#user-menu), [General](#general)
+- [Icons and images](#icons-and-images)
+- [Small screens and full headers](#small-screens-and-full-headers)
+- [Example: a Requests tab](#example-a-requests-tab)
+- [Compatibility](#compatibility)
+- [Security and privacy](#security-and-privacy)
+- [Troubleshooting](#troubleshooting)
+- [Credits](#credits)
+
+## What it does
+
+| | |
+| --- | --- |
+| **Your own tabs** | Each tab shows HTML you write, including an embedded website. It can sit in the tab bar, among the header icons, in the side menu, in the user menu, or in several of them. |
+| **Tab order** | Reorder, rename, hide and change the icons of every tab, including Home, Favorites and your libraries. |
+| **Header icons** | Reorder or hide the icons on the right, including those added by other plugins, or move them into the user menu. |
+| **Left menu** | Split it into sections, reorder, rename and hide entries, change their icons, remove duplicates and add links. |
+| **User menu** | The same for the menu behind the profile picture. |
+| **More menu** | Tabs and icons that don't fit move into one menu, so the search button and profile picture stay in view. |
+| **Icons and images** | A Material icon, an image address or an uploaded image, which can follow the theme's colour. |
+| **A steady header** | The header fades in once it is complete, instead of filling up piece by piece. |
+
+The menu editors are off until you turn them on.
 
 ## Installation
 
-### Prerequisites
-- Jellyfin 12 or newer (for Jellyfin 10.10 or 10.11, use the original author's repository, see below).
-- The following plugin is required, please follow its installation guide first:
-    - File Transformation (https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) at least v2.2.1.0. Without it no tabs are added, and the server log says so.
+You need **Jellyfin 12 or newer** and the [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) plugin, v2.2.1.0 or newer. File Transformation adds this plugin's script to the web client; without it no tabs appear.
 
-### Installation
-1. In Jellyfin, open **Dashboard → Plugins → Repositories**, click **+**, and add:
+1. Install **File Transformation** by following its own guide.
+2. In Jellyfin, open **Dashboard → Plugins → Repositories**, click **+**, and add:
    - Name: `KyleRobi`
    - URL: `https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-repo/main/manifest.json`
+3. Install **Custom Tabs** from the catalog.
+4. Restart Jellyfin.
 
-   This one repository lists all of my Jellyfin plugins. It offers Custom Tabs for **Jellyfin 12**. On Jellyfin 10.10 or 10.11, add the original author's repository instead: `https://www.iamparadox.dev/jellyfin/plugins/manifest.json`
-2. Install `Custom Tabs` from the Catalogue.
-3. Restart Jellyfin.
-4. In the admin dashboard, head to the "My Plugins" page and select "Custom Tabs"
-5. You'll be presented with a settings screen where you can add custom tabs, name them how you wish and add content for each tab you wish to add.
-6. Save the settings.
-7. Force refresh your webpage (or app) and you should see your new sections instead of the original ones.
+**On Jellyfin 10.10 or 10.11**, use the original author's repository instead: `https://www.iamparadox.dev/jellyfin/plugins/manifest.json`. That is the original plugin, without the features added in this version.
 
-### FAQ
+## Getting started
 
-#### I've updated Jellyfin to latest version but I can't see the plugin available in the catalogue
+1. Open the settings: **Dashboard → Plugins → Custom Tabs**, or **Custom Tabs** in the menu behind your profile picture.
+2. Under **My tabs**, click **Add new Tab**.
+3. Fill in **Display Text**, a **Material icon name** such as `calendar_month`, and the **HTML Content** to show. There is a [ready-made example](#example-a-requests-tab) below.
+4. Click **Save**, then refresh the page.
 
-The likelihood is the plugin hasn't been updated for that version of Jellyfin and the plugins are strictly 1 version compatible. Please wait until an update has been pushed. If you can see the version number in the release assets then please make an issue, but if its not in the assets, please wait. I know Jellyfin has updated, I'll update when I can.
+<p align="center">
+  <img src="docs/screenshots/tab-open.png" width="800" alt="The Calendar tab open, showing its own content under the header">
+</p>
 
-## Example
+## Settings
 
-<strong>Title: </strong>Requests
+The buttons at the top switch between the six sections. **Save** stays in view and saves all of them. The small **i** beside an option explains it.
 
-<strong>HTML Content:</strong>
-```html
-<style>
-    :root {
-        --save-gut: max(env(safe-area-inset-left), 3.3%);
-    }
-   @media only screen and (max-width: 990px) {
-       .requestIframe{
-           height: calc(100vh - 105.15px)!important;
-           margin-top: -6.15px!important;
-       }
-   } 
-    .requestIframe {
-        width: 100%;
-        height: calc(100vh - 50.716px);
-        position: absolute;
-        border: 0;
-        margin-top: -20.716px;
-    }
-</style>
-<div class="sections">
-  <iframe class="requestIframe" src="{REQUESTS_URL}"></iframe>
-</div>
-```
-<i><strong>Note:</strong> With the above `<style>` tags this will be applied to Jellyfin as a whole, to only affect the tab you're working on, you can surround with `#customTab_{index} { ... }` where `{index}` starts at 0 and counts up for every enabled custom tab. Disabled tabs are skipped, so turning a tab off changes the index of the tabs after it.</i>
+### My tabs
 
-## Icons and Images
+<p align="center">
+  <img src="docs/screenshots/settings-my-tabs.png" width="620" alt="The settings of one custom tab: text, placement, icon and content">
+</p>
 
-The settings page has six sections, picked with the buttons at the top: **My tabs** (your custom tabs), **Tab order**, **Header icons**, **Left menu**, **User menu** and **General**. **Save** stays in view and saves all of them.
+Each tab has a card. Click its title to open or close it.
 
-Each tab's settings are grouped into **Text**, **Placement**, **Icon** and **Content** sections. The **Enabled** switch at the top of each tab turns it off without deleting its settings. Saved tabs start collapsed; click a tab's title to show or hide its settings, or use **Expand all** and **Collapse all**.
+| Setting | What it does |
+| --- | --- |
+| **Enabled** | Turns the tab off without losing its settings. |
+| **Display Text** | The tab's name. |
+| **Hide text (show only the icon)** | The name becomes the tooltip. Ignored if there is no icon or image. The side menu always shows the name. |
+| **Show this tab in** | **Tab bar (left)** is a normal tab. **Header icons (right)** is a button beside the search icon. Both open the same content. |
+| **Show in the header** | Untick it to have the tab only in the side menu or user menu. |
+| **Show in the side menu** | Lists the tab in the menu that opens from the menu button. |
+| **Show in the user menu** | Lists the tab in the menu behind the profile picture. |
+| **Material icon name**, **Image URL**, **Upload image**, **Match the theme colour** | See [Icons and images](#icons-and-images). |
+| **HTML Content** | What the tab shows when it is open. |
 
 ### Tab order
 
-Every row in both order lists has a switch to show or hide that tab or icon in the header, Jellyfin's own included. For a custom tab the switch is the same as its **Enabled** setting, which turns it off everywhere. Whether a tab appears in the side menu (the menu that opens from the menu button on small screens) is set separately, with **Show in the side menu** in the tab's ▾ panel; custom tabs also have it in their card's Placement section, which covers tabs placed as header icons too. Custom tabs also have **Show in the header** (in their card and their ▾ panel), so a custom tab can live only in the side menu or the user menu. The pinned user menu is always shown.
+<p align="center">
+  <img src="docs/screenshots/settings-tab-order.png" width="620" alt="The Tab order list with Jellyfin's tabs and custom tabs numbered together, and the options of the Movies tab open">
+</p>
 
-Each row in **Tab order** also has a ▾ button that opens that tab's settings. For Jellyfin's own tabs you can change the text, hide the text (the name becomes the tooltip), change the icon to a Material icon, an image URL or an uploaded image, or hide the icon. A renamed tab keeps its place in the order and its show/hide setting. These changes apply to the newer header layout; the side menu on small screens keeps the text. For a custom tab the panel links to its card, where those settings live.
+Jellyfin's tabs and yours are numbered in one list. Change a number or use the arrows to move a tab, and use the switch to hide it from the header. For a custom tab, the switch is the same as **Enabled**, so it turns the tab off everywhere.
 
-The **Tab order** list numbers every tab in the header, Jellyfin's own (Home, Favorites and your libraries) and custom tabs together. Change a number or use the arrows to reorder, then save. This applies to the newer header layout, where libraries appear as tabs. In the classic layout the tab bar matches tabs to panels by position, so custom tabs always come after Home and Favorites there. Jellyfin's tabs are matched by their label, so if you rename a library, check its place in the list.
+The **▾** button opens more options. For Jellyfin's own tabs you can change or hide the text, change or hide the icon, and choose whether the tab is listed in the side menu. For a custom tab it leads to its card.
 
-The **Header icon order** list does the same for the icon buttons on the right of the header: Jellyfin's own (search, cast and so on), icons added by other plugins, and tabs set to *Header icons (right)*. The server can't know which icons a header has, so the plugin notes the ones it sees in your browser's storage. Open the Jellyfin home page once in the same browser and they appear in this list. Icons are matched by their name (tooltip), or failing that by their element id or the Material icon they show; icons with none of these, such as some user avatars, stay at the end. Once an order is saved, icons that another plugin keeps in its own wrapper are moved in with Jellyfin's icons so they can be ordered one by one. This list works in both header layouts. On narrow screens (up to 1100px wide), the icon row scrolls sideways when it doesn't fit, so every icon stays reachable while the menu button and the profile picture (user menu) stay put at either end. The user menu always stays at the right end, so it isn't part of this list.
+- The order applies to the newer header layout, where libraries are tabs. In the classic layout, custom tabs always come after Home and Favorites.
+- Jellyfin's tabs are recognised by name. If you rename a library in Jellyfin, check its place in this list.
 
-The **User menu order** list orders the entries you have put in the user menu (the profile picture): tabs with *Show in the user menu* ticked and header icons with *In user menu* ticked, in one list. They come below Jellyfin's own items, after a divider. Newer header layout only.
+### Header icons
 
-The **Left menu** section edits the menu that opens from the menu button at the left of the header. Turn on **Edit the left menu with the sections below** to split it into sections with optional headings, move entries between them, rename them, change their icons or images, hide them, remove duplicates and add your own links. **Reset to default sections** starts again from Home and Favorites, Browse, Libraries, More, Account and Admin. It applies on phones and other narrow screens, in the classic layout, and in the menu KefinTweaks adds on a computer. Entries that other plugins add are listed once you have opened the left menu in the same browser. Each person still only sees the libraries they can open, and links marked *Only show to administrators* aren't sent to anyone else.
+<p align="center">
+  <img src="docs/screenshots/settings-header-icons.png" width="620" alt="The Header icon order list, with a switch, an order number and an In user menu box for each icon">
+</p>
 
-Each tab can show an icon or an image alongside, or instead of, its text:
+Orders the icons on the right of the header: Jellyfin's own, those added by other plugins, and your tabs set to **Header icons (right)**. The switch hides an icon. **In user menu** moves it to the menu behind the profile picture, where it still opens the same popup. The profile picture itself always stays at the right end.
 
-- **Icon**: a [Material icon](https://fonts.google.com/icons?icon.set=Material+Icons) name, such as `movie`, `live_tv` or `request_page`. Jellyfin already ships this icon font.
-- **Image URL**: any image URL, such as a service's logo. If both are set, the image is used.
-- **Upload image**: pick an image file from your computer instead of typing a URL. PNG, JPEG, GIF, WebP, SVG and ICO files up to 2 MB are supported. SVGs are served with a sandboxing Content-Security-Policy, so any scripts in them cannot run. The file is stored on the Jellyfin server in the plugin configurations folder, so it survives plugin updates, and it is deleted once no tab uses it and the settings are saved. Uploaded images are served without login so that browsers can display them, under a random, unguessable file name.
-- **Placement**: *Tab bar (left)* adds a normal tab. *Header icons (right)* adds a button next to search and the user menu instead, showing the icon or image with the title as its tooltip. Clicking it opens the tab's content just like a normal tab.
-- **Show in the user menu**: also lists the tab in the menu that opens from the profile picture (newer header layout), below Jellyfin's own items. It works with either placement. Untick **Show in the header** as well to have the tab only in the user menu. Off by default.
-- **Hide text**: shows only the icon or image. The title is still used as the tooltip and the screen reader label. This option is ignored when no icon or image is set, so a tab is never blank. The mobile side menu always keeps the text.
+The list shows the icons seen in your browser. If it is empty, open the Jellyfin home page once in the same browser and come back.
 
-### Link to the settings
+### Left menu
 
-Administrators get a **Custom Tabs** item that opens this plugin's settings page, in two places:
+<p align="center">
+  <img src="docs/screenshots/left-menu.png" width="620" alt="The left menu before and after editing: afterwards it is split into Watch, Plan and Support sections and has a House rules link">
+</p>
 
-- the user menu (the profile picture in the header, newer header layout), under Jellyfin's Dashboard and Metadata Manager links
-- the **Admin** section of Jellyfin's **Settings** page (classic layout, and the Settings item in the user menu)
+*Left: Jellyfin's menu with custom tabs. Right: the same menu arranged into sections, with an extra link.*
 
-It appears only where Jellyfin shows its own admin links, so other users never see it. It works even before any tab is set up. Untick **Link to these settings in the user menu** under **General** to remove it.
+Tick **Edit the left menu with the sections below** to arrange the menu that opens from the menu button. You can:
 
-This is done by the plugin's own script, which the File Transformation plugin already injects into the web client (see Prerequisites). No other plugin is needed, Plugin Pages included.
+- split it into sections, with or without a heading
+- move entries within a section or to another one
+- hide entries, rename them, or give them another icon or image
+- add your own links
+- hide entries that appear twice
 
-### Theme-coloured images
+<p align="center">
+  <img src="docs/screenshots/settings-left-menu.png" width="620" alt="The Left menu settings, with a card for each section and its entries">
+</p>
 
-Images (a URL or an upload) normally keep their own colours. Tick **Match the theme colour**, in a custom tab's Icon section or a Jellyfin tab's ▾ panel, to redraw the image in the tab text colour, so it follows Jellyfin's theme and its hover and selected states like the built-in icons. The image's detail is kept: its lightest parts get the full colour and darker parts a fainter shade, so a logo like a coloured disc with a symbol inside keeps the symbol. A one-colour image, such as a black silhouette, is filled in solid. Transparent areas stay clear, so it works best with a transparent background (PNG or SVG). Images from other websites only work if that site allows it (CORS); uploaded images always do. Material icons always use the theme colour.
+**Add link** adds a link to a Jellyfin page (such as `#/home`) or a full web address. It can open in a new tab, or be shown to administrators only.
 
-### Default icons
+<p align="center">
+  <img src="docs/screenshots/settings-menu-link.png" width="620" alt="The options of a link in the left menu: name, address, open in a new tab, only show to administrators, icon and image">
+</p>
 
-A tab named **Anime**, whether a library or a custom tab, shows a cloud icon by default, drawn in the same colour as the other tabs. Setting your own icon or image for the tab, or hiding its icon, takes precedence. The defaults live in `defaultTabIcons` in `Inject/addCustomTabs.js` (a name and an alpha-mask image), so more can be added there.
+- This applies on phones and other narrow screens, in the classic layout, and in the menu KefinTweaks adds on a computer.
+- People still only see the libraries they can open, and only administrators see administrator entries.
+- Entries that other plugins add are listed after you open the left menu once in the same browser.
+- **Reset to default sections** starts again with sensible sections and keeps your links.
 
-## Custom CSS examples
+### User menu
 
-Custom tabs are normal Jellyfin header tabs, so Jellyfin's Custom CSS (Dashboard → General → Branding) styles them like the built-in ones. [Jellyfin-CSS](https://github.com/kylerobi/Jellyfin-CSS) has an example theme with rounded, blurred pill tabs, and [docs/menus-tabs-and-others.md](https://github.com/kylerobi/Jellyfin-CSS/blob/main/docs/menus-tabs-and-others.md) describes how it styles the tabs and the side menu.
+<p align="center">
+  <img src="docs/screenshots/user-menu.png" width="700" alt="The user menu before and after editing: afterwards it has Account, More and Admin headings, a renamed entry and a Server status link">
+</p>
+
+*Left: Jellyfin's menu with a custom tab added. Right: the same menu arranged into sections, with a renamed entry and an extra link.*
+
+There are two ways to use this section:
+
+- **User menu order** sorts the tabs and header icons you have put in the user menu. They come after Jellyfin's own items.
+- **Edit the user menu with the sections below** arranges the whole menu, with the same options as the [left menu](#left-menu).
+
+**Hide entries that appear twice** works with either one. The user menu options apply to the newer header layout.
+
+<p align="center">
+  <img src="docs/screenshots/settings-user-menu.png" width="620" alt="The User menu settings, with the order list at the top and the sections of the whole menu below">
+</p>
+
+### General
+
+<p align="center">
+  <img src="docs/screenshots/settings-general.png" width="620" alt="The General settings: a link to the settings in the user menu, and fading in the header when it has loaded">
+</p>
+
+- **Link to these settings in the user menu** adds a **Custom Tabs** item to the user menu and to the Admin section of Jellyfin's Settings page. Only administrators see it.
+- **Fade in the header when it has loaded** keeps the tabs and icons hidden until they are all in place, for six seconds at most. It applies to the newer header layout, from a browser's second visit on.
+
+## Icons and images
+
+<p align="center">
+  <img src="docs/screenshots/icons.png" width="560" alt="Four tabs: one with a Material icon, one with an image in its own colours, one with the same image in the theme colour, and one with only an icon">
+</p>
+
+- **Material icon:** a name from [Google's Material Icons](https://fonts.google.com/icons?icon.set=Material+Icons), such as `movie`, `live_tv` or `request_page`. Jellyfin already includes them. Names from other icon sets don't work.
+- **Image:** a web address or an uploaded file (PNG, JPEG, GIF, WebP, SVG or ICO, up to 2 MB). If both an icon and an image are set, the image is used.
+- **Match the theme colour:** redraws an image in the theme's text colour, so it looks like the built-in icons. It works best with a transparent background. Images from another website only work if that site allows it (CORS); uploaded ones always do.
+
+A tab named **Anime** gets a cloud icon by default, whether it's a library or a custom tab. Set your own icon to replace it, or hide the icon under **Tab order**.
+
+## Small screens and full headers
+
+Tabs and icons that don't fit move into a **More** (•••) menu, and come back when there is room. Search and the profile picture stay in the header.
+
+<p align="center">
+  <img src="docs/screenshots/more-menu.png" width="700" alt="A medium-wide window with the More menu open, listing the Stats and Help tabs, SyncPlay and Cast to Device">
+</p>
+
+On phones, tabs are listed in the side menu, as Jellyfin does with its own.
+
+<p align="center">
+  <img src="docs/screenshots/phone.png" width="560" alt="On a phone: the More menu for header icons, and the side menu listing the custom tabs">
+</p>
+
+## Example: a Requests tab
+
+This shows another website, such as a request page, inside a tab. Set **Display Text** to `Requests`, paste this into **HTML Content**, and replace `{REQUESTS_URL}` with its address. The other site has to allow being embedded, and has to use `https` if your Jellyfin does.
+
+```html
+<style>
+    .requestIframe {
+        display: block;
+        width: 100%;
+        height: calc(100vh - 56px);
+        border: 0;
+    }
+</style>
+<iframe class="requestIframe" src="{REQUESTS_URL}"></iframe>
+```
+
+**Styling a tab:** a `<style>` block applies to all of Jellyfin, not only your tab. To limit it, start your rules with `#customTab_{index}`, where `{index}` counts your enabled tabs from 0 in the order they appear under **My tabs**. Turning a tab off changes the index of the tabs after it.
+
+**Styling the header:** custom tabs are normal header tabs, so Jellyfin's custom CSS (**Dashboard → Branding**) styles them like the built-in ones. [Jellyfin-CSS](https://github.com/kylerobi/Jellyfin-CSS) has an example theme, and [its notes on menus and tabs](https://github.com/kylerobi/Jellyfin-CSS/blob/main/docs/menus-tabs-and-others.md) explain how it does it.
 
 ## Compatibility
 
-- **Required:** Jellyfin 12 or newer and [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) (v2.2.1.0 or newer).
-- **Optional plugins:** none are needed. It works next to [KefinTweaks](https://github.com/ranaldsgift/KefinTweaks) (its header tabs and menu are kept), [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced) and the [JavaScript Injector](https://github.com/n00bcodr/Jellyfin-JavaScript-Injector). [Custom Menu Links](https://github.com/kylerobi/jellyfin-plugin-custom-menu-links) adds links to the side menu, which this plugin doesn't.
-- **Tested with:** Jellyfin 12.4 in Docker, with File Transformation 3.0.3.0, Jellyfin Enhanced 12.20.0.0 and KefinTweaks (the main branch of 2026-12-26, default settings). The JavaScript Injector 4.2.0.0 was installed too, but with no scripts in it. Not tested: [KefinTweaks Local](https://github.com/kylerobi/jellyfin-plugin-kefintweaks-local), Media Bar, Plugin Pages, Jellyfin before 12 with this fork.
+- **Required:** Jellyfin 12 or newer, and [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) v2.2.1.0 or newer.
+- **Works alongside:** [KefinTweaks](https://github.com/ranaldsgift/KefinTweaks) and its skins, and [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced). None of them is needed.
+- **Tested with:** Jellyfin 12.4 in Docker, File Transformation 3.0.3.0, Jellyfin Enhanced 12.20.0.0 and the KefinTweaks main branch of December 2026, at window widths from 393 to 1,920 pixels.
+- **Known limit:** with KefinTweaks' Abyss skin, the KefinTweaks menu button overlaps the server logo. This comes from the skin's own layout.
 
-## Security
+## Security and privacy
 
-- Only administrators can change the tabs, the menu entries and the images. Everyone who can reach the web client gets the result.
-- **A custom tab's HTML runs in every user's browser, with their sign-in.** That includes scripts and iframes you put in a tab. Only paste content you trust, and only give administrator access to people you trust.
-- Uploaded images (PNG, JPEG, GIF, WebP, SVG, ICO, up to 2 MB) are served at `/CustomTabs/Images/...` without signing in, because the web client loads images without sending a sign-in. SVG files are sent with a sandboxing Content-Security-Policy, so scripts inside them don't run. Don't upload anything private.
-- The plugin makes no requests to other servers; an image URL or iframe address you type is loaded by each visitor's browser.
+- **A tab's HTML runs in every user's browser, with their sign-in.** That includes scripts and embedded pages. Only paste content you trust, and only give administrator access to people you trust.
+- Only administrators can change the settings or upload images.
+- Tab names, contents and menu entries are only sent to people who are signed in, and are cleared from the browser when they sign out. Links marked **Only show to administrators** aren't sent to anyone else.
+- **Uploaded images can be opened without signing in** by anyone who has their exact address, because browsers load images without a sign-in. File names are random, but don't upload anything private. SVG files are served so that scripts inside them can't run.
+- The plugin's own server code contacts no other servers. If you use an image or an embedded page from another website, each visitor's browser loads it from there.
 
-## Issues
-If you find an issue with any of the sections or usage of the plugin, please open an issue on GitHub. Please make sure to check the closed issues in case your issue has already been resolved, and also make sure to check the other plugins available from me as another plugin may have experienced the same issue.
+## Troubleshooting
+
+| Problem | What to try |
+| --- | --- |
+| No custom tabs appear | Check that File Transformation is installed and active, restart Jellyfin, then refresh the page without the cache (Ctrl+F5). The server log says so if File Transformation is missing. |
+| A change doesn't show up | Refresh the page. In an app, close it fully and open it again. |
+| A tab's icon is missing | The name may not be in Google's Material Icons set. Copy it from the [icon list](https://fonts.google.com/icons?icon.set=Material+Icons), using `_` for spaces. |
+| An embedded page stays empty | The other site may not allow embedding, or it uses `http` while Jellyfin uses `https`. The browser's console says which. |
+| An icon or menu entry from another plugin isn't listed in the settings | Open the home page and that menu once in the same browser, then reopen the settings. |
+| The plugin isn't in the catalog | This version needs Jellyfin 12 or newer. See [Installation](#installation) for older versions. |
+
+If something doesn't work, [open an issue](https://github.com/kylerobi/jellyfin-plugin-custom-tabs/issues) with your Jellyfin version, browser, and any red errors from the browser's console.
+
+## Credits
+
+This is a version of [Custom Tabs by IAmParadox27](https://github.com/IAmParadox27/jellyfin-plugin-custom-tabs), updated for Jellyfin 12 with more features. The original was inspired by, and uses work from, [BobHasNoSoul's jellyfin-mods](https://github.com/BobHasNoSoul/jellyfin-mods?tab=readme-ov-file#add-requests-tab). It is licensed under the [GPL 3.0](LICENSE).
