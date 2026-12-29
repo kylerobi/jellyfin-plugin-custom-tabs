@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-custom-tabs/main/src/logo.png",
     "versions": [
       {
+        "version": "1.1.1.283",
+        "changelog": "- Tabs that don't fit in the header now move into its More menu, so Search and the profile picture are no longer cut off or pushed to a second row in medium-wide windows.\n- Header icons no longer settle differently, or keep shuffling, at some window sizes.\n- The header's More button no longer goes missing after signing in.\n- Icons opened from the More menu no longer show faintly behind the profile picture.\n- New Left menu section in the settings: arrange the left menu into your own sections, reorder, rename and hide entries, change their icons, remove duplicates and add links.\n- Links marked \"Only show to administrators\" are no longer sent to other users.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-custom-tabs/releases/download/beta-1.1.1.283/custom-tabs_1.1.1.283.zip",
+        "checksum": "6bce044fc758d01b2531e9fee481f539",
+        "timestamp": "2026-12-29T03:36:47Z"
+      },
+      {
         "version": "1.1.1.282",
         "changelog": "- Tabs that don't fit in the header now move into its More menu, so Search and the profile picture are no longer cut off or pushed to a second row in medium-wide windows.\n- Header icons no longer settle differently, or keep shuffling, at some window sizes.\n- The header's More button no longer goes missing after signing in.\n- Icons opened from the More menu no longer show faintly behind the profile picture.\n- New Left menu section in the settings: arrange the left menu into your own sections, reorder, rename and hide entries, change their icons, remove duplicates and add links.\n- Links marked \"Only show to administrators\" are no longer sent to other users.",
         "targetAbi": "12.0.0.0",
