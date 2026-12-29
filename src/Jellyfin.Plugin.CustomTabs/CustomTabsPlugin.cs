@@ -29,6 +29,9 @@ public class CustomTabsPlugin : BasePlugin<PluginConfiguration>, IHasPluginConfi
             incoming.UserMenu ??= new Configuration.UserMenuConfig();
             incoming.UserMenu.Sections ??= Array.Empty<Configuration.UserMenuSection>();
             incoming.UserMenu.Items ??= Array.Empty<Configuration.UserMenuItem>();
+            incoming.LeftMenu ??= new Configuration.UserMenuConfig();
+            incoming.LeftMenu.Sections ??= Array.Empty<Configuration.UserMenuSection>();
+            incoming.LeftMenu.Items ??= Array.Empty<Configuration.UserMenuItem>();
         }
 
         base.UpdateConfiguration(configuration);
@@ -39,7 +42,8 @@ public class CustomTabsPlugin : BasePlugin<PluginConfiguration>, IHasPluginConfi
             Helpers.TabImageStore.DeleteUnreferenced(
                 config.Tabs.Select(tab => tab.ImageUrl)
                     .Concat(config.TabOverrides.Select(tabOverride => tabOverride.ImageUrl))
-                    .Concat(config.UserMenu.Items.Select(item => item.ImageUrl)));
+                    .Concat(config.UserMenu.Items.Select(item => item.ImageUrl))
+                    .Concat(config.LeftMenu.Items.Select(item => item.ImageUrl)));
         }
     }
 
