@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-custom-tabs/main/src/logo.png",
     "versions": [
       {
+        "version": "2.0.0.0",
+        "changelog": "- New Left menu section in the settings: arrange the left menu into your own sections, reorder, rename and hide entries, change their icons, remove duplicates and add links. It is off until you turn it on.\n- Tabs that do not fit in the header now move into its More menu, so Search and the profile picture are no longer cut off or pushed to a second row.\n- The More button in the header no longer goes missing after signing in, and header icons no longer keep shuffling at some window sizes.\n- Links marked \"Only show to administrators\" are no longer sent to other users.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-custom-tabs/releases/download/v2.0.0/custom-tabs_2.0.0.0.zip",
+        "checksum": "f20a2fe1f8820f0177a0d332ff630495",
+        "timestamp": "2026-12-29T06:34:45Z"
+      },
+      {
         "version": "1.1.1.0",
         "changelog": "- Header icons that do not fit go into one More menu, the same at every window width and on every page. Hidden icons no longer come back.\n- Fixes the page going blank when the window is resized while another script moves header elements.\n- Fixes all custom tabs showing at once on the home page in the TV and older layouts.\n- Privacy: tab names, links and menu entries are cleared from the browser when you sign out, and people who are not signed in can no longer see how many custom tabs there are.",
         "targetAbi": "12.0.0.0",
