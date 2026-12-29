@@ -1,6 +1,6 @@
 # Working on this repository
 
-Jellyfin plugin (C#, `src/Jellyfin.Plugin.CustomTabs/`) that adds custom tabs to the Jellyfin web client. This fork releases **Jellyfin 12** builds; 10.x users use the original author's catalog. See README.md for setup and behaviour.
+Jellyfin plugin (C#, `src/Jellyfin.Plugin.CustomTabs/`) called **Tabs and Menus** (Custom Tabs up to 2.0.0) that adds custom tabs and menu links to the Jellyfin web client and edits its menus. The DLL, namespace, `CustomTabs/*` routes, settings file and repository keep the old name on purpose, so settings carry over and other plugins still find it. This fork releases **Jellyfin 12** builds; 10.x users use the original author's catalog. See README.md for setup and behaviour.
 
 ## Test builds before pull requests
 
@@ -39,8 +39,17 @@ Build into a scratch folder, not the repository, and send the zip from a folder 
 
 To install a test build by hand:
 1. Stop Jellyfin.
-2. Unzip it so `Jellyfin.Plugin.CustomTabs.dll` sits in `plugins/Custom Tabs_<version>/`.
+2. Unzip it so `Jellyfin.Plugin.CustomTabs.dll` sits in `plugins/Tabs and Menus_<version>/`.
 3. Start Jellyfin and check that Dashboard → Plugins shows that version.
+
+## Menu links and the plugins this one replaces
+
+- Menu links came from the Custom Menu Links plugin. `MenuLinksHook` edits `/web/config.json` and `/web/index.html` as they are served (an `IStartupFilter`, so request paths include the base URL); `Inject/menuLinks.js` adds the token to that request and draws images and the top bar with one stylesheet. It must never change elements in Jellyfin's own menu, and any failure must serve the file unchanged. Without links the files are served untouched (`UsesMenuLinks`).
+- `MovedSettings` runs when the plugin loads. It imports the links while the other plugin is loaded, and `MovedPlugins` uninstalls Custom Menu Links only once the import was saved. In that first start both are loaded, so its filter is wrapped (`UnlessTakenOver`); this needs a plugin name that sorts after "Custom Menu Links".
+- Menu link plugins by other authors are never uninstalled without the administrator pressing the button in the settings, and only plugins that do nothing but add menu links belong in that list (`otherLinkPlugins` in `config.html`). They write their links into `config.json`, hence `MovedConfigJsonLinks`.
+- Jellyfin only clears out old versions with the same name, so `MovedPlugins.RemoveOldName` deletes the "Custom Tabs" one. The user menu's key for this plugin's own entry follows the name (`stock:tabs and menus`).
+- Jellyfin App Guide adds its sidebar link through `CustomTabsPlugin.Instance` and `MenuLinks` (a `List` with `Name`, `Icon`, `Url`), so keep those names.
+- Test updates by really installing over the released versions, and restart twice.
 
 ## Checking compatibility
 

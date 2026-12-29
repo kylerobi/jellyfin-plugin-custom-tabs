@@ -13,11 +13,11 @@ namespace Jellyfin.Plugin.CustomTabs.Services
 {
     public class StartupService : IScheduledTask
     {
-        public string Name => "Custom Tabs Startup";
+        public string Name => "Tabs and Menus Startup";
 
         public string Key => "Jellyfin.Plugin.CustomTabs.Startup";
         
-        public string Description => "Startup Service for Custom Tabs";
+        public string Description => "Startup Service for Tabs and Menus";
         
         public string Category => "Startup Services";
 

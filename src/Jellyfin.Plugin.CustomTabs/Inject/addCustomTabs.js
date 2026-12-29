@@ -1652,19 +1652,34 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
         },
 
-        // A "Custom Tabs" link to this plugin's settings page, for admins: in
+        // A "Tabs and Menus" link to this plugin's settings page, for admins: in
         // the user menu (profile picture) of the newer header, and in the
         // Admin section of the Settings page. Jellyfin only shows its own
         // admin links (Dashboard, Metadata) to admins, so the link is added
         // next to them and inherits that check. Turned off with
         // ShowSettingsLink on the settings page.
-        settingsPageHash: '#/configurationpage?name=' + encodeURIComponent('Custom Tabs'),
+        settingsPageHash: '#/configurationpage?name=' + encodeURIComponent('Tabs and Menus'),
+
+        // This plugin's own entry had another name up to 2.0.0. The settings
+        // page would list the remembered one as an entry that isn't there.
+        renameSeenEntry: function() {
+            try {
+                const old = window.localStorage.getItem('customTabs.userMenu') || '';
+                const renamed = old.replace('{"key":"stock:custom tabs","label":"Custom Tabs"}', '{"key":"stock:tabs and menus","label":"Tabs and Menus"}');
+                if (renamed !== old) {
+                    window.localStorage.setItem('customTabs.userMenu', renamed);
+                }
+            } catch (e) {
+                // storage blocked: nothing was remembered
+            }
+        },
 
         startSettingsLink: function() {
             if (this.settingsLinkStarted) {
                 return;
             }
             this.settingsLinkStarted = true;
+            this.renameSeenEntry();
 
             this.loadConfigs().then(() => {
                 this.settingsLinkReady = true;
@@ -2001,7 +2016,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
             const text = item.querySelector('.MuiListItemText-root .MuiTypography-root') || item.querySelector('.MuiListItemText-root');
             if (text) {
-                text.textContent = 'Custom Tabs';
+                text.textContent = 'Tabs and Menus';
             }
 
             // A copied item has none of React's handlers, so close the menu
@@ -2368,7 +2383,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
         },
 
         // Adds the administrator's own links (cloned from a plain entry, like
-        // the Custom Tabs settings link) and removes ones that are gone
+        // this plugin's settings link) and removes ones that are gone
         syncCustomMenuEntries: function(list, settings, isAdmin) {
             const wanted = (settings.Items || []).filter((i) => i.Key.indexOf('custom:') === 0 && i.Url && (isAdmin || !i.AdminOnly));
             const ids = wanted.map((i) => i.Key.substring('custom:'.length).replace(/[^a-z0-9]/g, ''));
@@ -2952,7 +2967,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
                 const text = link.querySelector('.listItemBodyText');
                 if (text) {
-                    text.textContent = 'Custom Tabs';
+                    text.textContent = 'Tabs and Menus';
                 }
 
                 anchor.after(link);

@@ -1,4 +1,4 @@
-<h1 align="center">Custom Tabs</h1>
+<h1 align="center">Tabs and Menus</h1>
 <h2 align="center">A Jellyfin Plugin</h2>
 <p align="center">
     <img alt="Logo" src="src/logo.png" width="420" />
@@ -8,7 +8,9 @@
     <a href="https://github.com/kylerobi/jellyfin-plugin-custom-tabs/releases/latest"><img alt="Current release" src="https://img.shields.io/github/v/release/kylerobi/jellyfin-plugin-custom-tabs.svg" /></a>
 </p>
 
-Custom Tabs adds your own tabs to the Jellyfin web client, such as a request page, a calendar or a help page. It also lets you arrange the rest of the navigation: the order, names and icons of Jellyfin's own tabs, the header icons, the left menu and the user menu. Everything is set up on one page in the Dashboard.
+Tabs and Menus adds your own tabs and menu links to the Jellyfin web client, such as a request page, a calendar or a help page. It also lets you arrange the rest of the navigation: the order, names and icons of Jellyfin's own tabs, the header icons, the left menu and the user menu. Everything is set up on one page in the Dashboard.
+
+It was called **Custom Tabs** up to version 2.0.0, and now includes the **Custom Menu Links** plugin. See [Updating](#updating-from-custom-tabs-or-custom-menu-links).
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="800" alt="The Jellyfin home page with Requests, Calendar and Stats tabs beside the libraries, and a Help icon beside the search button">
@@ -20,8 +22,9 @@ Custom Tabs adds your own tabs to the Jellyfin web client, such as a request pag
 
 - [What it does](#what-it-does)
 - [Installation](#installation)
+- [Updating from Custom Tabs or Custom Menu Links](#updating-from-custom-tabs-or-custom-menu-links)
 - [Getting started](#getting-started)
-- [Settings](#settings): [My tabs](#my-tabs), [Tab order](#tab-order), [Header icons](#header-icons), [Left menu](#left-menu), [User menu](#user-menu), [General](#general)
+- [Settings](#settings): [My tabs](#my-tabs), [Tab order](#tab-order), [Header icons](#header-icons), [Left menu](#left-menu), [Menu links](#menu-links), [User menu](#user-menu), [General](#general)
 - [Icons and images](#icons-and-images)
 - [Small screens and full headers](#small-screens-and-full-headers)
 - [Example: a Requests tab](#example-a-requests-tab)
@@ -38,6 +41,7 @@ Custom Tabs adds your own tabs to the Jellyfin web client, such as a request pag
 | **Tab order** | Reorder, rename, hide and change the icons of every tab, including Home, Favorites and your libraries. |
 | **Header icons** | Reorder or hide the icons on the right, including those added by other plugins, or move them into the user menu. |
 | **Left menu** | Split it into sections, reorder, rename and hide entries, change their icons, remove duplicates and add links. |
+| **Menu links** | Your own links in the left menu, and in the top bar if you like. |
 | **User menu** | The same for the menu behind the profile picture. |
 | **More menu** | Tabs and icons that don't fit move into one menu, so the search button and profile picture stay in view. |
 | **Icons and images** | A Material icon, an image address or an uploaded image, which can follow the theme's colour. |
@@ -47,20 +51,28 @@ The menu editors are off until you turn them on.
 
 ## Installation
 
-You need **Jellyfin 12 or newer** and the [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) plugin, v2.2.1.0 or newer. File Transformation adds this plugin's script to the web client; without it no tabs appear.
+You need **Jellyfin 12 or newer** and the [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) plugin, v2.2.1.0 or newer. File Transformation adds this plugin's script to the web client; without it no tabs appear. Menu links work without it.
 
 1. Install **File Transformation** by following its own guide.
 2. In Jellyfin, open **Dashboard → Plugins → Repositories**, click **+**, and add:
    - Name: `KyleRobi`
    - URL: `https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-repo/main/manifest.json`
-3. Install **Custom Tabs** from the catalog.
+3. Install **Tabs and Menus** from the catalog.
 4. Restart Jellyfin.
 
 **On Jellyfin 10.10 or 10.11**, use the original author's repository instead: `https://www.iamparadox.dev/jellyfin/plugins/manifest.json`. That is the original plugin, without the features added in this version.
 
+## Updating from Custom Tabs or Custom Menu Links
+
+- **Custom Tabs** updates in place. Your tabs, order and menus stay as they are, and the old version is removed.
+- **Custom Menu Links** is no longer needed. When Tabs and Menus starts, it brings over the links, their images and the settings, then uninstalls Custom Menu Links. Its settings file stays on the server.
+- **Menu link plugins by other authors:** links from [Menu Links](https://github.com/Jchasa/jellyfin-plugin-menulinks) and [pcmodder2001's Custom Menu Links](https://github.com/pcmodder2001/jellyfin-plugin-menulinks) are brought over once. Those plugins stay installed until you press **Uninstall** under **Menu links**.
+
+Links from a Custom Menu Links that was turned off or already uninstalled are brought over switched off.
+
 ## Getting started
 
-1. Open the settings: **Dashboard → Plugins → Custom Tabs**, or **Custom Tabs** in the menu behind your profile picture.
+1. Open the settings: **Dashboard → Plugins → Tabs and Menus**, or **Tabs and Menus** in the menu behind your profile picture.
 2. Under **My tabs**, click **Add new Tab**.
 3. Fill in **Display Text**, a **Material icon name** such as `calendar_month`, and the **HTML Content** to show. There is a [ready-made example](#example-a-requests-tab) below.
 4. Click **Save**, then refresh the page.
@@ -71,7 +83,7 @@ You need **Jellyfin 12 or newer** and the [File Transformation](https://github.c
 
 ## Settings
 
-The buttons at the top switch between the six sections. **Save** stays in view and saves all of them. The small **i** beside an option explains it.
+The buttons at the top switch between the seven sections. **Save** stays in view and saves all of them. The small **i** beside an option explains it.
 
 ### My tabs
 
@@ -147,6 +159,20 @@ Tick **Edit the left menu with the sections below** to arrange the menu that ope
 - Entries that other plugins add are listed after you open the left menu once in the same browser.
 - **Reset to default sections** starts again with sensible sections and keeps your links.
 
+### Menu links
+
+Your own links, such as a request site or a status page, in the menu that opens from the menu button. They open in a new tab. You don't need to turn on editing of the left menu for this. When it is on, the links are listed there too, so you can move them to any section.
+
+| Setting | What it does |
+| --- | --- |
+| **Name**, **Address** | The text, and a full `https://` address or a path on your server such as `/guide`. |
+| **Also show in the top bar** | Adds a button to the top bar (newer layout, wide screens). |
+| **Icon**, **Image**, **Match the theme colour** | See [Icons and images](#icons-and-images). |
+| **Show the links with Home and Favorites** | Puts the links in the same group, instead of a section of their own between two dividers. |
+| **Also show links from the web client's config.json** | Keeps links you added to `config.json` by hand, after these. |
+
+Once there is a menu link, all links in `config.json` are only sent to people who are signed in. The file itself isn't changed.
+
 ### User menu
 
 <p align="center">
@@ -172,7 +198,7 @@ There are two ways to use this section:
   <img src="docs/screenshots/settings-general.png" width="620" alt="The General settings: a link to the settings in the user menu, and fading in the header when it has loaded">
 </p>
 
-- **Link to these settings in the user menu** adds a **Custom Tabs** item to the user menu and to the Admin section of Jellyfin's Settings page. Only administrators see it.
+- **Link to these settings in the user menu** adds a **Tabs and Menus** item to the user menu and to the Admin section of Jellyfin's Settings page. Only administrators see it.
 - **Fade in the header when it has loaded** keeps the tabs and icons hidden until they are all in place, for six seconds at most. It applies to the newer header layout, from a browser's second visit on.
 
 ## Icons and images
@@ -232,7 +258,7 @@ This shows another website, such as a request page, inside a tab. Set **Display 
 
 - **A tab's HTML runs in every user's browser, with their sign-in.** That includes scripts and embedded pages. Only paste content you trust, and only give administrator access to people you trust.
 - Only administrators can change the settings or upload images.
-- Tab names, contents and menu entries are only sent to people who are signed in, and are cleared from the browser when they sign out. Links marked **Only show to administrators** aren't sent to anyone else.
+- Tab names, contents, menu entries and menu links are only sent to people who are signed in, and are cleared from the browser when they sign out. Links marked **Only show to administrators** aren't sent to anyone else.
 - **Uploaded images can be opened without signing in** by anyone who has their exact address, because browsers load images without a sign-in. File names are random, but don't upload anything private. SVG files are served so that scripts inside them can't run.
 - The plugin's own server code contacts no other servers. If you use an image or an embedded page from another website, each visitor's browser loads it from there.
 
@@ -251,4 +277,4 @@ If something doesn't work, [open an issue](https://github.com/kylerobi/jellyfin-
 
 ## Credits
 
-This is a version of [Custom Tabs by IAmParadox27](https://github.com/IAmParadox27/jellyfin-plugin-custom-tabs), updated for Jellyfin 12 with more features. The original was inspired by, and uses work from, [BobHasNoSoul's jellyfin-mods](https://github.com/BobHasNoSoul/jellyfin-mods?tab=readme-ov-file#add-requests-tab). It is licensed under the [GPL 3.0](LICENSE).
+Tabs and Menus is a version of [Custom Tabs by IAmParadox27](https://github.com/IAmParadox27/jellyfin-plugin-custom-tabs), updated for Jellyfin 12 with more features. The original was inspired by, and uses work from, [BobHasNoSoul's jellyfin-mods](https://github.com/BobHasNoSoul/jellyfin-mods?tab=readme-ov-file#add-requests-tab). It is licensed under the [GPL 3.0](LICENSE).

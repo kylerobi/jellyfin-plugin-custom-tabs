@@ -1,16 +1,16 @@
 ﻿<!DOCTYPE html>
 <html lang="en" xmlns="http://www.w3.org/1999/html">
 <head>
-    <title>Custom Tabs</title>
+    <title>Tabs and Menus</title>
 </head>
 <body>
 <div data-role="page" id="customTabsConfigurationPage" class="page type-interior pluginConfigurationPage fullWidthContent">
     <div class="content-primary">
         <div class="verticalSection">
             <div class="sectionTitleContainer">
-                <h2 class="sectionTitle">Custom Tabs</h2>
+                <h2 class="sectionTitle">Tabs and Menus</h2>
                 <a is="emby-linkbutton" class="raised raised-mini" style="margin-left: 2em;" target="_blank"
-                   href="https://github.com/IAmParadox27/jellyfin-plugin-custom-tabs">
+                   href="https://github.com/kylerobi/jellyfin-plugin-custom-tabs#readme">
                     <i class="md-icon button-icon button-icon-left secondaryText"></i>
                     <span>Help</span>
                 </a>
@@ -24,6 +24,7 @@
                 <button type="button" class="customTabNavButton" data-show-section="tabs-order">Tab order</button>
                 <button type="button" class="customTabNavButton" data-show-section="icons">Header icons</button>
                 <button type="button" class="customTabNavButton" data-show-section="left-menu">Left menu</button>
+                <button type="button" class="customTabNavButton" data-show-section="menu-links">Menu links</button>
                 <button type="button" class="customTabNavButton" data-show-section="menu">User menu</button>
                 <button type="button" class="customTabNavButton" data-show-section="general">General</button>
             </div>
@@ -102,6 +103,29 @@
                     <button id="btnResetLeftMenu" is="emby-button" type="button" class="emby-button raised"><span>Reset to default sections</span></button>
                 </div>
             </div>
+            <div class="customTabOrderSection" data-section="menu-links">
+                <h2 class="sectionTitle">Menu links</h2>
+                <div class="fieldDescription">Your own links, such as a request site or a status page, in the menu that opens from the menu button at the left of the header. They open in a new tab, and only people who are signed in get them. This works without editing the left menu; when that is on, the links are listed there too, so you can move them to any section. Refresh the page after saving to see the changes.</div>
+                <div id="menuLinkOthers"></div>
+                <ol id="menuLinkList" class="customTabOrderList"></ol>
+                <div class="customTabListActions" style="justify-content:flex-start;margin-top:1em;">
+                    <button id="btnAddMenuLink" is="emby-button" type="button" class="emby-button raised"><span>Add link</span></button>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="customTabCheckboxLabel">
+                        <input type="checkbox" class="customTabCheckbox" id="chkJoinMainSection" checked />
+                        <span>Show the links with Home and Favorites</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Jellyfin puts these links in a section of their own between two dividers. With this on, they follow Home and Favorites in the same group.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="customTabCheckboxLabel">
+                        <input type="checkbox" class="customTabCheckbox" id="chkKeepConfigJsonLinks" checked />
+                        <span>Also show links from the web client's config.json</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Links added to config.json by hand (menuLinks) are shown after these. Turn this off to show only the links here.</div>
+                </div>
+            </div>
             <div class="customTabOrderSection" data-section="general">
                 <h2 class="sectionTitle">General</h2>
                 <div class="checkboxContainer checkboxContainer-withDescription">
@@ -109,7 +133,7 @@
                         <input type="checkbox" class="customTabCheckbox" id="chkShowSettingsLink" checked />
                         <span>Link to these settings in the user menu</span>
                     </label>
-                    <div class="fieldDescription checkboxFieldDescription">Adds a Custom Tabs item that opens this page to the user menu (the profile picture in the header) and to the Admin section of the Settings page. Only administrators see it, next to Jellyfin's Dashboard and Metadata links.</div>
+                    <div class="fieldDescription checkboxFieldDescription">Adds a Tabs and Menus item that opens this page to the user menu (the profile picture in the header) and to the Admin section of the Settings page. Only administrators see it, next to Jellyfin's Dashboard and Metadata links.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="customTabCheckboxLabel">
@@ -334,6 +358,9 @@
 
                 saveConfig: function (e) {
                     e.preventDefault();
+                    if (!CustomTabsConfig.menuLinksOk()) {
+                        return;
+                    }
                     Dashboard.showLoadingMsg();
                     const config = {
                         Tabs: [],
@@ -341,6 +368,11 @@
                         FadeInHeader: document.querySelector('#chkFadeInHeader').checked,
                         UserMenu: CustomTabsConfig.menuEditors.user.collect(),
                         LeftMenu: CustomTabsConfig.menuEditors.left.collect(),
+                        MenuLinks: CustomTabsConfig.menuLinks.map(function (l) {
+                            return { Name: l.Name.trim(), Icon: l.Icon.trim(), Url: l.Url.trim(), ImageUrl: l.ImageUrl.trim(), TintImage: l.TintImage, ShowInHeader: l.ShowInHeader, Enabled: l.Enabled };
+                        }),
+                        JoinMainSection: document.querySelector('#chkJoinMainSection').checked,
+                        KeepConfigJsonLinks: document.querySelector('#chkKeepConfigJsonLinks').checked,
                         TabOrder: CustomTabsConfig.orderLists.tabs.order.slice(),
                         HeaderIconOrder: CustomTabsConfig.orderLists.icons.order.slice(),
                         HiddenTabs: CustomTabsConfig.orderLists.tabs.hidden.slice(),
@@ -380,6 +412,9 @@
                     window.ApiClient.updatePluginConfiguration(CustomTabsConfig.pluginId, config)
                         .then(function (result) {
                             Dashboard.processPluginConfigurationUpdateResult(result);
+                            if (window.__customMenuLinks && window.__customMenuLinks.refresh) {
+                                window.__customMenuLinks.refresh();
+                            }
                             if (window.customTabsPlugin && window.customTabsPlugin.settingsSaved) {
                                 return window.customTabsPlugin.settingsSaved();
                             }
@@ -410,6 +445,13 @@
                             CustomTabsConfig.orderLists.icons.userMenu = (config.UserMenuHeaderIcons || []).map(function (k) { return String(k).toLowerCase(); });
                             CustomTabsConfig.orderLists.menu.order = (config.UserMenuOrder || []).map(function (k) { return String(k).toLowerCase(); });
                             CustomTabsConfig.orderLists.tabs.drawerHidden = (config.HiddenDrawerTabs || []).map(function (k) { return String(k).toLowerCase(); });
+                            CustomTabsConfig.menuLinks = (config.MenuLinks || []).map(function (l) {
+                                return { Name: l.Name || '', Icon: l.Icon || '', Url: l.Url || '', ImageUrl: l.ImageUrl || '', TintImage: !!l.TintImage, ShowInHeader: !!l.ShowInHeader, Enabled: l.Enabled !== false };
+                            });
+                            document.querySelector('#chkJoinMainSection').checked = config.JoinMainSection !== false;
+                            document.querySelector('#chkKeepConfigJsonLinks').checked = config.KeepConfigJsonLinks !== false;
+                            CustomTabsConfig.renderMenuLinks();
+                            CustomTabsConfig.findOtherLinkPlugins(config.OtherMenuLinksImported);
                             CustomTabsConfig.tabOverrides = {};
                             (config.TabOverrides || []).forEach(function (o) {
                                 if (o && o.Key) {
@@ -614,6 +656,7 @@
                         document.querySelector('#btnReset' + menu[0] + 'Menu').addEventListener('click', menu[1].reset);
                         document.querySelector('#chk' + menu[0] + 'MenuEnabled').addEventListener('change', menu[1].render);
                     });
+                    document.querySelector('#btnAddMenuLink').addEventListener('click', CustomTabsConfig.addMenuLink);
                     document.querySelector("#btnExpandAll").addEventListener("click", () => CustomTabsConfig.setAllCollapsed(false));
                     document.querySelector("#btnCollapseAll").addEventListener("click", () => CustomTabsConfig.setAllCollapsed(true));
                     CustomTabsConfig.configurationWrapper.addEventListener("click", (event) => {
@@ -687,7 +730,7 @@
                             CustomTabsConfig.updateCardState(fieldset);
                         }
                     });
-                    document.querySelectorAll(".customTabOrderList").forEach((listElement) => {
+                    document.querySelectorAll(".customTabOrderList[data-list]").forEach((listElement) => {
                         const name = listElement.getAttribute('data-list');
                         // Typing in a tab's panel updates its override in place,
                         // without redrawing the list (which would lose focus)
@@ -1571,6 +1614,185 @@
                         Dashboard.hideLoadingMsg();
                     });
                 },
+                // --- Menu links --------------------------------------------
+                // Links Jellyfin's own side menu draws (see menuLinks.js and
+                // MenuLinksHook.cs)
+                menuLinks: [],
+                menuLinkProblem: function (l) {
+                    const web = /^https?:\/\/[^\s]+$/i;
+                    if (!l.Name.trim()) {
+                        return 'Enter a name.';
+                    }
+                    if (!/^[\/#?]/.test(l.Url.trim()) && !web.test(l.Url.trim())) {
+                        return 'Enter an address that starts with https:// or http://, or a path on this server that starts with /.';
+                    }
+                    if (l.Icon.trim() && !/^[a-z0-9_]{1,64}$/.test(l.Icon.trim())) {
+                        return 'Icon names are lowercase letters, numbers and underscores, such as live_tv.';
+                    }
+                    const image = l.ImageUrl.trim();
+                    if (image && !web.test(image) && !/^CustomTabs\/Images\/[a-f0-9]{32}\.(png|jpg|gif|webp|ico|svg)$/.test(image)) {
+                        return 'The image must be an uploaded file, or an address that starts with https:// or http://.';
+                    }
+                    return '';
+                },
+                // Save waits until every link that is on works; opens the first that doesn't
+                menuLinksOk: function () {
+                    const bad = CustomTabsConfig.menuLinks.find(function (l) { return l.Enabled && CustomTabsConfig.menuLinkProblem(l); });
+                    if (!bad) {
+                        return true;
+                    }
+                    bad.open = true;
+                    CustomTabsConfig.showSection('menu-links');
+                    CustomTabsConfig.renderMenuLinks();
+                    const row = document.querySelector('#menuLinkList').children[CustomTabsConfig.menuLinks.filter(function (l, i, all) { return i < all.indexOf(bad); })
+                        .reduce(function (n, l) { return n + (l.open ? 2 : 1); }, 0)];
+                    row.scrollIntoView({ block: 'center' });
+                    Dashboard.alert('Nothing is saved yet. Check ' + (bad.Name.trim() ? 'the link "' + bad.Name.trim() + '"' : 'the link without a name') + ': ' + CustomTabsConfig.menuLinkProblem(bad));
+                    return false;
+                },
+                // Other authors' plugins that do nothing but add menu links. Their
+                // links were taken over when Jellyfin started (MovedSettings.cs),
+                // so offer to uninstall them.
+                otherLinkPlugins: {
+                    'f7b6ad5ca7d84dd68b200b730b7f12b9': true,
+                    'a3f8c2e17b4d4a9e8f1c2d6e9a0b4c5f': true
+                },
+                findOtherLinkPlugins: function (moved) {
+                    const box = document.querySelector('#menuLinkOthers');
+                    box.replaceChildren();
+                    if (!moved) {
+                        return;
+                    }
+                    window.ApiClient.getJSON(window.ApiClient.getUrl('Plugins')).then(function (plugins) {
+                        box.replaceChildren();
+                        plugins.filter(function (p) {
+                            return CustomTabsConfig.otherLinkPlugins[String(p.Id).replace(/-/g, '').toLowerCase()] && p.Status !== 'Deleted';
+                        }).forEach(function (p) {
+                            const card = document.createElement('div');
+                            card.className = 'customTabCard';
+                            card.style.margin = '1em 0';
+                            const text = document.createElement('p');
+                            text.style.marginTop = '0';
+                            text.textContent = 'The links from the ' + p.Name + ' plugin (version ' + p.Version + ') were brought over. It only adds menu links, so you no longer need it.';
+                            const button = document.createElement('button');
+                            button.type = 'button';
+                            button.className = 'emby-button raised';
+                            button.textContent = 'Uninstall ' + p.Name;
+                            button.addEventListener('click', function () {
+                                button.disabled = true;
+                                window.ApiClient.ajax({ type: 'DELETE', url: window.ApiClient.getUrl('Plugins/' + p.Id + '/' + p.Version) }).then(function () {
+                                    text.textContent = p.Name + ' is uninstalled. Restart Jellyfin to finish.';
+                                    button.remove();
+                                }, function () {
+                                    button.disabled = false;
+                                    Dashboard.alert(p.Name + ' could not be uninstalled. Try it under Dashboard, Plugins.');
+                                });
+                            });
+                            card.append(text, button);
+                            box.appendChild(card);
+                        });
+                    }).catch(function (error) {
+                        console.warn('CustomTabs: could not list the plugins', error);
+                    });
+                },
+                addMenuLink: function () {
+                    CustomTabsConfig.menuLinks.push({ Name: '', Icon: '', Url: '', ImageUrl: '', TintImage: false, ShowInHeader: false, Enabled: true, open: true });
+                    CustomTabsConfig.renderMenuLinks();
+                    document.querySelector('#menuLinkList').lastChild.querySelector('input').focus();
+                },
+                menuLinkIcon: function (box, l) {
+                    box.replaceChildren();
+                    const image = l.ImageUrl.trim();
+                    const icon = document.createElement(image ? 'img' : 'span');
+                    if (image) {
+                        icon.alt = '';
+                        icon.src = CustomTabsConfig.resolveImageUrl(image);
+                        icon.style.cssText = 'width:1.5em;height:1.5em;object-fit:contain;display:block;';
+                    } else {
+                        icon.className = 'material-icons';
+                        icon.setAttribute('aria-hidden', 'true');
+                        icon.textContent = /^[a-z0-9_]{1,64}$/.test(l.Icon.trim()) ? l.Icon.trim() : 'link';
+                        icon.style.cssText = 'font-size:1.5em;width:1em;overflow:hidden;display:block;';
+                    }
+                    box.appendChild(icon);
+                },
+                renderMenuLinks: function () {
+                    const list = document.querySelector('#menuLinkList');
+                    const links = CustomTabsConfig.menuLinks;
+                    list.replaceChildren();
+                    if (!links.length) {
+                        const empty = document.createElement('li');
+                        empty.className = 'customTabOrderRow';
+                        empty.textContent = 'No links yet.';
+                        empty.style.opacity = '.6';
+                        list.appendChild(empty);
+                        return;
+                    }
+                    links.forEach(function (l, i) {
+                        const row = document.createElement('li');
+                        const title = l.Name.trim() || 'New link';
+                        const move = function (step) {
+                            links.splice(i, 1);
+                            links.splice(i + step, 0, l);
+                            CustomTabsConfig.renderMenuLinks();
+                        };
+                        row.className = 'customTabOrderRow isCustom' + (l.Enabled ? '' : ' isDisabled');
+                        const sw = CustomTabsConfig.visibilitySwitch(title, l.Enabled);
+                        sw.title = l.Enabled ? 'Shown. Switch off to hide it.' : 'Hidden. Switch on to show it.';
+                        sw.querySelector('input').addEventListener('change', function (event) {
+                            l.Enabled = event.target.checked;
+                            CustomTabsConfig.renderMenuLinks();
+                        });
+                        const icon = document.createElement('span');
+                        icon.style.flex = 'none';
+                        CustomTabsConfig.menuLinkIcon(icon, l);
+                        const name = document.createElement('span');
+                        name.className = 'customTabOrderName';
+                        name.textContent = title;
+                        row.append(sw, icon, name,
+                            CustomTabsConfig.umButton('\u2191', 'Move ' + title + ' up', function () { move(-1); }, i === 0),
+                            CustomTabsConfig.umButton('\u2193', 'Move ' + title + ' down', function () { move(1); }, i === links.length - 1),
+                            CustomTabsConfig.umButton(l.open ? '\u25B4' : '\u25BE', (l.open ? 'Hide' : 'Show') + ' settings for ' + title, function () {
+                                l.open = !l.open;
+                                CustomTabsConfig.renderMenuLinks();
+                            }));
+                        list.appendChild(row);
+                        if (l.open) {
+                            list.appendChild(CustomTabsConfig.menuLinkDetails(l, name, icon));
+                        }
+                    });
+                },
+                menuLinkDetails: function (l, name, icon) {
+                    const box = document.createElement('li');
+                    box.className = 'customTabOrderDetails';
+                    const drawIcon = function () { CustomTabsConfig.menuLinkIcon(icon, l); };
+                    const image = CustomTabsConfig.umInput(l.ImageUrl, 'Image address, or upload one', function (v) { l.ImageUrl = v; drawIcon(); });
+                    const file = document.createElement('input');
+                    file.type = 'file';
+                    file.accept = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/x-icon,.svg';
+                    file.addEventListener('change', function () {
+                        if (file.files && file.files[0]) {
+                            CustomTabsConfig.uploadImageFile(file.files[0]).then(function (uploaded) {
+                                if (uploaded) { l.ImageUrl = uploaded; image.value = uploaded; drawIcon(); }
+                            });
+                        }
+                    });
+                    box.append(
+                        CustomTabsConfig.umField('Name', CustomTabsConfig.umInput(l.Name, 'e.g. Requests', function (v) { l.Name = v; name.textContent = v.trim() || 'New link'; })),
+                        CustomTabsConfig.umField('Address (a full https:// link, or a path on this server such as /guide)', CustomTabsConfig.umInput(l.Url, 'https://requests.example.com', function (v) { l.Url = v; })),
+                        CustomTabsConfig.umCheck('Also show in the top bar (newer layout, wide screens)', l.ShowInHeader, function (v) { l.ShowInHeader = v; }),
+                        CustomTabsConfig.umField('Icon (a Material icon name such as star or movie)', CustomTabsConfig.umInput(l.Icon, 'link', function (v) { l.Icon = v; drawIcon(); })),
+                        CustomTabsConfig.umField('Image (replaces the icon)', image),
+                        CustomTabsConfig.umField('Upload an image', file),
+                        CustomTabsConfig.umCheck('Match the theme colour (needs a transparent image)', l.TintImage, function (v) { l.TintImage = v; }));
+                    const remove = CustomTabsConfig.umButton('Delete link', 'Delete this link', function () {
+                        CustomTabsConfig.menuLinks.splice(CustomTabsConfig.menuLinks.indexOf(l), 1);
+                        CustomTabsConfig.renderMenuLinks();
+                    });
+                    remove.style.cssText = 'width:auto;padding:0 1em;';
+                    box.appendChild(remove);
+                    return box;
+                },
                 // --- Menu editors (user menu and left menu) ----------------
                 // Sections of a menu and the entries in them. Entries are
                 // listed once the plugin has seen the menu in this browser
@@ -1881,7 +2103,7 @@
                                 { title: 'Account', test: /^stock:(profile|settings|appearance|my membership|memberships?|my account)$/ },
                                 { title: 'Watching', test: /^stock:(syncplay|cast to device|download manager|client settings)$/ },
                                 { title: 'More', test: null },
-                                { title: 'Admin', test: /^stock:(dashboard|metadata manager|custom tabs|account requests|email hub)$/ },
+                                { title: 'Admin', test: /^stock:(dashboard|metadata manager|custom tabs|tabs and menus|account requests|email hub)$/ },
                                 { title: '', test: /^stock:(quick connect|select server|sign out|exit)$/ }
                             ];
                             const sections = groups.map(function (g) { return { id: CustomTabsConfig.newId(), title: g.title, keys: [], test: g.test }; });
@@ -1953,7 +2175,9 @@
                     const tabs = Array.from(document.querySelectorAll('[data-id=tab-config]')).filter(function (card) {
                         const enabled = card.querySelector('[data-id=chkEnabled]');
                         return !enabled || enabled.checked;
-                    }).map(function (card) { return card.querySelector('[data-id=txtDisplayText]').value.trim(); }).filter(Boolean);
+                    }).map(function (card) { return card.querySelector('[data-id=txtDisplayText]').value.trim(); })
+                        .concat(CustomTabsConfig.menuLinks.filter(function (l) { return l.Enabled && l.Url.trim(); }).map(function (l) { return l.Name.trim(); }))
+                        .filter(Boolean);
                     const start = [
                         ['Server name and version', 'Home', 'Favorites'].map(entry),
                         tabs.map(entry),
