@@ -93,7 +93,7 @@ The likelihood is the plugin hasn't been updated for that version of Jellyfin an
 
 ## Icons and Images
 
-The settings page has six sections, picked with the buttons at the top: **My tabs** (your custom tabs), **Tab order**, **Header icons**, **User menu**, **Left menu** and **General**. **Save** stays in view and saves all of them.
+The settings page has six sections, picked with the buttons at the top: **My tabs** (your custom tabs), **Tab order**, **Header icons**, **Left menu**, **User menu** and **General**. **Save** stays in view and saves all of them.
 
 Each tab's settings are grouped into **Text**, **Placement**, **Icon** and **Content** sections. The **Enabled** switch at the top of each tab turns it off without deleting its settings. Saved tabs start collapsed; click a tab's title to show or hide its settings, or use **Expand all** and **Collapse all**.
 
