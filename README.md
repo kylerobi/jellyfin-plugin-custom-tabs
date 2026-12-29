@@ -93,7 +93,7 @@ The likelihood is the plugin hasn't been updated for that version of Jellyfin an
 
 ## Icons and Images
 
-The settings page has five sections, picked with the buttons at the top: **My tabs** (your custom tabs), **Tab order**, **Header icons**, **User menu** and **General**. **Save** stays in view and saves all of them.
+The settings page has six sections, picked with the buttons at the top: **My tabs** (your custom tabs), **Tab order**, **Header icons**, **User menu**, **Left menu** and **General**. **Save** stays in view and saves all of them.
 
 Each tab's settings are grouped into **Text**, **Placement**, **Icon** and **Content** sections. The **Enabled** switch at the top of each tab turns it off without deleting its settings. Saved tabs start collapsed; click a tab's title to show or hide its settings, or use **Expand all** and **Collapse all**.
 
@@ -108,6 +108,8 @@ The **Tab order** list numbers every tab in the header, Jellyfin's own (Home, Fa
 The **Header icon order** list does the same for the icon buttons on the right of the header: Jellyfin's own (search, cast and so on), icons added by other plugins, and tabs set to *Header icons (right)*. The server can't know which icons a header has, so the plugin notes the ones it sees in your browser's storage. Open the Jellyfin home page once in the same browser and they appear in this list. Icons are matched by their name (tooltip), or failing that by their element id or the Material icon they show; icons with none of these, such as some user avatars, stay at the end. Once an order is saved, icons that another plugin keeps in its own wrapper are moved in with Jellyfin's icons so they can be ordered one by one. This list works in both header layouts. On narrow screens (up to 1100px wide), the icon row scrolls sideways when it doesn't fit, so every icon stays reachable while the menu button and the profile picture (user menu) stay put at either end. The user menu always stays at the right end, so it isn't part of this list.
 
 The **User menu order** list orders the entries you have put in the user menu (the profile picture): tabs with *Show in the user menu* ticked and header icons with *In user menu* ticked, in one list. They come below Jellyfin's own items, after a divider. Newer header layout only.
+
+The **Left menu** section edits the menu that opens from the menu button at the left of the header. Turn on **Edit the left menu with the sections below** to split it into sections with optional headings, move entries between them, rename them, change their icons or images, hide them, remove duplicates and add your own links. **Reset to default sections** starts again from Home and Favorites, Browse, Libraries, More, Account and Admin. It applies on phones and other narrow screens, in the classic layout, and in the menu KefinTweaks adds on a computer. Entries that other plugins add are listed once you have opened the left menu in the same browser. Each person still only sees the libraries they can open, and links marked *Only show to administrators* aren't sent to anyone else.
 
 Each tab can show an icon or an image alongside, or instead of, its text:
 

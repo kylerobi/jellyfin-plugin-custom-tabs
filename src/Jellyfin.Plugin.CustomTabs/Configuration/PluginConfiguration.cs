@@ -70,6 +70,9 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
         // The user menu (profile picture): sections, order, names, icons and
         // extra links. Off until switched on on the settings page.
         public UserMenuConfig UserMenu { get; set; } = new UserMenuConfig();
+
+        // The left (side) menu, edited the same way. Off until switched on.
+        public UserMenuConfig LeftMenu { get; set; } = new UserMenuConfig();
     }
 
     public class UserMenuConfig

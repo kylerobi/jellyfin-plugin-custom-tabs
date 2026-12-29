@@ -1,4 +1,5 @@
-﻿using Jellyfin.Plugin.CustomTabs.Configuration;
+﻿using System.Linq;
+using Jellyfin.Plugin.CustomTabs.Configuration;
 using Jellyfin.Plugin.CustomTabs.Helpers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -34,8 +35,26 @@ namespace Jellyfin.Plugin.CustomTabs.Controller
                 TabOverrides = config.TabOverrides,
                 ShowSettingsLink = config.ShowSettingsLink,
                 FadeInHeader = config.FadeInHeader,
-                UserMenu = config.UserMenu
+                UserMenu = ForCurrentUser(config.UserMenu),
+                LeftMenu = ForCurrentUser(config.LeftMenu)
             });
+        }
+
+        // Links for administrators only aren't sent to anyone else
+        private UserMenuConfig ForCurrentUser(UserMenuConfig menu)
+        {
+            if (User.IsInRole("Administrator") || !menu.Items.Any(item => item.AdminOnly))
+            {
+                return menu;
+            }
+
+            return new UserMenuConfig
+            {
+                Enabled = menu.Enabled,
+                RemoveDuplicates = menu.RemoveDuplicates,
+                Sections = menu.Sections,
+                Items = menu.Items.Where(item => !item.AdminOnly).ToArray()
+            };
         }
 
         // Admin only: the raw image bytes are the request body.
