@@ -173,7 +173,7 @@ namespace Jellyfin.Plugin.CustomTabs.Services
             Version? ownVersion = typeof(CustomTabsPlugin).Assembly.GetName().Version;
             bool loaded = false;
             foreach (LocalPlugin old in m_plugins.Plugins
-                .Where(p => p.Id == plugin.Id && p.Version < ownVersion && p.Manifest.Status != PluginStatus.Deleted && !string.IsNullOrEmpty(p.Path))
+                .Where(p => p.Id == plugin.Id && !ReferenceEquals(p.Instance, plugin) && p.Version < ownVersion && p.Manifest.Status != PluginStatus.Deleted && !string.IsNullOrEmpty(p.Path))
                 .ToList())
             {
                 if (old.Instance != null)

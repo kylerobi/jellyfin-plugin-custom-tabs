@@ -1817,7 +1817,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 arrow.setAttribute('aria-hidden', 'true');
                 head.appendChild(arrow);
                 const toggle = () => {
-                    this.setFolded('dashboard', !this.isFolded('dashboard', { StartCollapsed: true }));
+                    const start = { StartCollapsed: true };
+                    this.setFolded('dashboard', start, !this.isFolded('dashboard', start));
                     this.ensureDashboardGroup();
                 };
                 head.addEventListener('click', (e) => {
@@ -2233,9 +2234,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
         },
 
         // Sections people can fold away by their heading. What someone chose is
-        // kept in their browser, under the menu and the section's id.
+        // kept in their browser, under the menu and the section's id. One inside
+        // another section always folds.
         foldKey: function(menu, section) {
-            return (section.Collapsible || section.Nested) && section.Title.trim() ? menu + ':' + (section.Id || section.Title) : '';
+            return (section.Collapsible || section.Nested || section.Level > 0) && section.Title.trim() ? menu + ':' + (section.Id || section.Title) : '';
         },
 
         // A nested section is one entry among the others, so no divider sets it
@@ -2304,15 +2306,18 @@ if (typeof window.customTabsPlugin == 'undefined') {
             return this.foldChoices;
         },
 
+        // A choice is kept with how the section started then ([folded, start]):
+        // once the administrator changes that, the choice no longer counts
         isFolded: function(key, section) {
             const choice = this.readFoldChoices()[key];
-            return typeof choice === 'boolean' ? choice : section.StartCollapsed;
+            const start = !!section.StartCollapsed;
+            return Array.isArray(choice) && choice[1] === start ? !!choice[0] : start;
         },
 
-        setFolded: function(key, folded) {
+        setFolded: function(key, section, folded) {
             this.foldChoices = null; // another tab may have changed it
             const choices = this.readFoldChoices();
-            choices[key] = folded;
+            choices[key] = [folded, !!section.StartCollapsed];
             try {
                 window.localStorage.setItem('customTabs.folded', JSON.stringify(choices));
             } catch (e) {
@@ -2503,7 +2508,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                         : this.menuPart(list, 'head' + drawn, 'heading');
                     const foldKey = this.foldKey('user', part.section);
                     const isFolded = !!foldKey && this.isFolded(foldKey, part.section);
-                    this.setMenuHeading(heading, part.section.Title, foldKey, isFolded);
+                    this.setMenuHeading(heading, part.section, foldKey, isFolded);
                     this.foldMenuEntry(heading, away, away);
                     this.indentMenuPart(heading, part.indent);
                     part.folded = away || isFolded;
@@ -2633,8 +2638,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
         },
 
         // The heading of a section, which folds it when foldKey is given
-        setMenuHeading: function(heading, title, foldKey, folded) {
-            const sig = JSON.stringify([title, foldKey, folded]);
+        setMenuHeading: function(heading, section, foldKey, folded) {
+            const title = section.Title;
+            const sig = JSON.stringify([title, foldKey, folded, section.StartCollapsed]);
             if (heading.dataset.ctSig === sig) {
                 return;
             }
@@ -2662,7 +2668,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             heading.onclick = (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                this.setFolded(foldKey, !folded);
+                this.setFolded(foldKey, section, !folded);
                 this.ensureUserMenuLayout();
             };
             heading.onkeydown = (e) => {
@@ -3306,7 +3312,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 e.preventDefault();
                 e.stopPropagation();
                 const folded = !group.classList.contains('customTabsFoldClosed');
-                this.setFolded(foldKey, folded);
+                this.setFolded(foldKey, section, folded);
                 show(group, folded);
                 document.querySelectorAll('.customTabsLeftMenu [data-ct-fold]').forEach((el) => {
                     if (el.dataset.ctFold === foldKey) {

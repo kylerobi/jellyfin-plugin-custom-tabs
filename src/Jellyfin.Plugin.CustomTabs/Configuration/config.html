@@ -2177,6 +2177,7 @@
                                 const mark = ed.markOf(section);
                                 if (section.level) {
                                     card.classList.add('customTabInside');
+                                    section.fold = true;
                                 }
                                 if (mark) {
                                     Object.assign(section, { title: mark.title || mark.section, fold: true, foldStart: !!mark.folded, nested: !!mark.nested, Icon: mark.icon || '', ImageUrl: '', TintImage: false });
@@ -2189,7 +2190,7 @@
                                 fold.style.minWidth = '0';
                                 fold.setAttribute('aria-label', 'Folding of section ' + (si + 1));
                                 [['', 'Always open'], ['open', 'Can be folded, starts open'], ['closed', 'Can be folded, starts closed'],
-                                    ['nest', 'One entry that opens, starts open'], ['nestclosed', 'One entry that opens, starts closed']].forEach(function (o) {
+                                    ['nest', 'One entry that opens, starts open'], ['nestclosed', 'One entry that opens, starts closed']].slice(section.level ? 1 : 0).forEach(function (o) {
                                     const opt = document.createElement('option');
                                     opt.value = o[0];
                                     opt.textContent = o[1];
