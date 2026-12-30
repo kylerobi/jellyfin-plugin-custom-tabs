@@ -2403,6 +2403,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             heading.onclick = (e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                heading.parentElement.style.minWidth = heading.parentElement.offsetWidth + 'px';
                 this.setFolded(foldKey, !folded);
                 this.ensureUserMenuLayout();
             };
@@ -2724,7 +2725,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     }
                 }
                 label = label.replace(/\s*\([^)]*\)\s*$/, '');
-                return label && { link: link, key: 'stock:' + label.toLowerCase(), label: label, group: this.leftMenuGroup(link, label) };
+                // Another plugin can ask for a section of its own for its links
+                const marked = link.closest('[data-menu-section]');
+                const section = marked ? marked.getAttribute('data-menu-section').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+                return label && { link: link, key: 'stock:' + label.toLowerCase(), label: label, group: section ? 'links' : this.leftMenuGroup(link, label), section: section };
             }).filter((source) => {
                 if (!source) {
                     return false;
@@ -2834,10 +2838,14 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // Entries no section lists (a new library or plugin): with others
             // of their kind, otherwise at the end of the last section that
             // isn't for administrators
-            const has = (part, group) => part.entries.some((e) => e.source && e.source.group === group);
+            const has = (part, group) => part.entries.some((e) => e.source && e.source.group === group && !e.source.section);
             const last = layout.slice().reverse().find((part) => !has(part, 'admin') && !has(part, 'account')) || layout[layout.length - 1];
             const homes = {};
             Object.keys(byKey).filter((key) => !done.has(key)).forEach((key) => byKey[key].forEach((source) => {
+                if (source.section) {
+                    this.markedLeftSection(layout, source.section).entries.push({ key: key, source: source, item: items[key] });
+                    return;
+                }
                 const home = homes[source.group] = homes[source.group]
                     || layout.slice().reverse().find((part) => has(part, source.group)) || last;
                 home.entries[source.server ? 'unshift' : 'push']({ key: key, source: source, item: items[key] });
@@ -2847,6 +2855,24 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 part.entries = part.entries.filter((e) => !(e.item && e.item.Hidden));
             });
             return layout.filter((part) => part.entries.length);
+        },
+
+        // Where links go that ask for a section of their own: with the others
+        // that asked for it, in a section with that heading, or in a new one
+        // in front of the account and administrator entries
+        markedLeftSection: function(layout, title) {
+            const found = layout.find((part) => part.entries.some((e) => e.source && e.source.section === title))
+                || layout.find((part) => part.section.Title.trim().toLowerCase() === title.toLowerCase());
+            if (found) {
+                return found;
+            }
+            const part = {
+                section: { Id: 'added ' + title.toLowerCase(), Title: title, Collapsible: true, StartCollapsed: false, Keys: [] },
+                entries: []
+            };
+            const at = layout.findIndex((p) => p.entries.some((e) => e.source && /^(admin|account)$/.test(e.source.group)));
+            layout.splice(at === -1 ? layout.length : at, 0, part);
+            return part;
         },
 
         drawLeftMenu: function(state, settings, sources) {
@@ -2930,6 +2956,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 e.preventDefault();
                 e.stopPropagation();
                 const folded = !group.classList.contains('customTabsFoldClosed');
+                // the menu is as wide as its longest entry; it shouldn't jump
+                group.parentElement.style.minWidth = group.parentElement.offsetWidth + 'px';
                 this.setFolded(foldKey, folded);
                 show(group, folded);
                 document.querySelectorAll('.customTabsLeftMenu [data-ct-fold]').forEach((el) => {
@@ -3075,11 +3103,13 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 }
                 sections = groups.map((g, i) => (Array.isArray(sections) && Array.isArray(sections[i]) ? sections[i] : []));
                 const known = {};
-                sections.forEach((s) => s.forEach((e) => { known[e.key] = true; }));
+                sections.forEach((s) => s.forEach((e) => { known[e.key] = e; }));
                 sources.forEach((s) => {
                     if (!known[s.key]) {
-                        known[s.key] = true;
-                        sections[groups.indexOf(s.group)].push({ key: s.key, label: s.label });
+                        known[s.key] = s.section ? { key: s.key, label: s.label, section: s.section } : { key: s.key, label: s.label };
+                        sections[groups.indexOf(s.group)].push(known[s.key]);
+                    } else if (s.section && known[s.key].section !== s.section) {
+                        known[s.key].section = s.section;
                     }
                 });
                 const json = JSON.stringify({ sections: sections });

@@ -50,6 +50,7 @@ To install a test build by hand:
 - Jellyfin only clears out old versions with the same name, so `MovedPlugins.RemoveOldName` deletes the "Custom Tabs" one. The user menu's key for this plugin's own entry follows the name (`stock:tabs and menus`).
 - Jellyfin App Guide adds its sidebar link through `CustomTabsPlugin.Instance` and `MenuLinks` (a `List` with `Name`, `Icon`, `Url`), so keep those names.
 - Foldable sections (`Collapsible`, `StartCollapsed`): the choice is kept in localStorage `customTabs.folded` under `left:` or `user:` and the section's id. Clicks on a left menu heading must not reach Jellyfin, or its phone menu closes. Hidden user menu entries get `aria-disabled`, or the menu's arrow keys get stuck on them. The classic layout is `localStorage.layout` = `desktop-legacy`.
+- Other plugins can put `data-menu-section="Name"` on their links (or a parent) in Jellyfin's left menu. When the left menu is edited, those links get a foldable section with that name (`markedLeftSection`, `splitMarked` in the settings). Network Pages uses it, so keep the attribute.
 - Test updates by really installing over the released versions, and restart twice.
 
 ## Checking compatibility

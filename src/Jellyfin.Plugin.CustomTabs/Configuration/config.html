@@ -1885,14 +1885,44 @@
                         // Adds what the menu has (as last seen) that the saved sections
                         // don't list: everything when nothing is saved yet, otherwise
                         // new entries at the end of the last section
+                        // Links another plugin wants in a section of their own
+                        // (data-menu-section): returns the seen entries without
+                        // them, and place() adds the ones not listed yet
+                        splitMarked: function (seen) {
+                            const marked = [];
+                            const rest = seen.map(function (section) {
+                                return section.filter(function (e) { if (e.section) { marked.push(e); } return !e.section; });
+                            });
+                            return {
+                                rest: rest,
+                                keys: marked.map(function (e) { return e.key; }),
+                                place: function () {
+                                    const sections = ed.menu.sections;
+                                    marked.forEach(function (e) {
+                                        if (sections.some(function (s) { return s.keys.indexOf(e.key) !== -1; })) { return; }
+                                        let home = sections.find(function (s) {
+                                            return marked.some(function (m) { return m.section === e.section && s.keys.indexOf(m.key) !== -1; });
+                                        }) || sections.find(function (s) { return (s.title || '').trim().toLowerCase() === e.section.toLowerCase(); });
+                                        if (!home) {
+                                            home = { id: CustomTabsConfig.newId(), title: e.section, fold: true, foldStart: false, keys: [] };
+                                            const at = sections.findIndex(function (s) { return s.keys.some(function (k) { return /^stock:(dashboard|metadata manager|settings|sign out)$/.test(k); }); });
+                                            sections.splice(at === -1 ? sections.length : at, 0, home);
+                                        }
+                                        home.keys.push(e.key);
+                                    });
+                                }
+                            };
+                        },
                         mergeSeen: function () {
                             const um = ed.menu;
                             const listed = {};
                             um.sections.forEach(function (s) { s.keys.forEach(function (k) { listed[k] = true; }); });
-                            const seen = ed.seen();
+                            const split = ed.splitMarked(ed.seen());
+                            const seen = split.rest;
                             if (!um.sections.length) {
                                 // Nothing saved yet: start from sensible sections
                                 um.sections = ed.defaults(seen);
+                                split.place();
                                 if (opts.hint) { document.querySelector(opts.hint).style.display = seen.length ? 'none' : ''; }
                                 return;
                             }
@@ -1909,6 +1939,7 @@
                                 const target = home || um.sections[um.sections.length - 1];
                                 target.keys.push.apply(target.keys, keys);
                             });
+                            split.place();
                             if (opts.hint) { document.querySelector(opts.hint).style.display = seen.length || um.sections.length ? 'none' : ''; }
                         },
                         item: function (key) {
@@ -2140,13 +2171,15 @@
                         },
                         reset: function () {
                             const um = ed.menu;
-                            const seen = ed.seen();
+                            const split = ed.splitMarked(ed.seen());
+                            const seen = split.rest;
                             // Entries we know of (seen, or listed in the saved sections), links stay
                             const custom = [];
                             um.sections.forEach(function (s) { s.keys.forEach(function (k) { if (k.indexOf('custom:') === 0) { custom.push(k); } }); });
                             const known = seen.slice();
-                            um.sections.forEach(function (s) { known.push(s.keys.filter(function (k) { return k.indexOf('custom:') !== 0; }).map(function (k) { return { key: k, label: ed.label(k) }; })); });
+                            um.sections.forEach(function (s) { known.push(s.keys.filter(function (k) { return k.indexOf('custom:') !== 0 && split.keys.indexOf(k) === -1; }).map(function (k) { return { key: k, label: ed.label(k) }; })); });
                             um.sections = ed.defaults(known);
+                            split.place();
                             if (custom.length) {
                                 let more = um.sections.find(function (s) { return s.title === opts.linksTitle; });
                                 if (!more) { more = { id: CustomTabsConfig.newId(), title: opts.linksTitle, keys: [] }; um.sections.splice(Math.max(um.sections.length - 1, 0), 0, more); }
