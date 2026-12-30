@@ -197,7 +197,7 @@ public partial class MenuLinksHook
     private static byte[]? AddTabs(byte[] bytes)
     {
         var html = Encoding.UTF8.GetString(bytes);
-        return html.Contains("window.customTabsPlugin", StringComparison.Ordinal) || !html.Contains("</body>", StringComparison.Ordinal)
+        return html.Contains(TabsScript.Path, StringComparison.Ordinal) || !html.Contains("</body>", StringComparison.Ordinal)
             ? null
             : Encoding.UTF8.GetBytes(TransformationPatches.IndexHtml(new PatchRequestPayload { Contents = html }));
     }
