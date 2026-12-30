@@ -42,6 +42,10 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
         // "stock:<label>" or "custom:<Id>" keys; independent of HiddenTabs
         public string[] HiddenDrawerTabs { get; set; } = Array.Empty<string>();
 
+        // Per-icon changes to those header icons: another name or icon, keyed like
+        // HeaderIconOrder (HideTitle and HideIcon aren't used)
+        public StockTabOverride[] HeaderIconOverrides { get; set; } = Array.Empty<StockTabOverride>();
+
         public string[] HiddenHeaderIcons { get; set; } = Array.Empty<string>();
 
         // Header icons (Jellyfin's own and other plugins', same keys as
@@ -55,13 +59,21 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
         // TabOrder. Empty: icons first, then tabs in their header order.
         public string[] UserMenuOrder { get; set; } = Array.Empty<string>();
 
-        // Adds a "Custom Tabs" link to this settings page in the user menu
+        // Adds a "Tabs and Menus" link to this settings page in the user menu
         // and the Settings page, for admins only
         public bool ShowSettingsLink { get; set; } = true;
 
         // Keeps the header's tabs and icons transparent while the page loads
         // and fades them in together once everything is in place
         public bool FadeInHeader { get; set; } = true;
+
+        // Puts the pages of the KyleRobi catalog's plugins under one item that
+        // folds in the Dashboard's menu; with DashboardGroupAll, every plugin's
+        public bool GroupDashboardPages { get; set; } = true;
+
+        public string DashboardGroupName { get; set; } = string.Empty;
+
+        public bool DashboardGroupAll { get; set; }
 
         // Per-tab changes to Jellyfin's own tabs (renamed, icon changed or
         // hidden, text hidden), keyed like TabOrder ("stock:<label>")
@@ -73,6 +85,57 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
 
         // The left (side) menu, edited the same way. Off until switched on.
         public UserMenuConfig LeftMenu { get; set; } = new UserMenuConfig();
+
+        // The administrator's own links in the side menu (and, per link, the
+        // top bar), in order. Null only while settings are being saved by a
+        // page that doesn't know them (see CustomTabsPlugin.UpdateConfiguration).
+        // Jellyfin App Guide adds its link here by name, so keep it a List with
+        // Name, Icon and Url in each entry.
+        public List<MenuLink>? MenuLinks { get; set; }
+
+        // Show the links in the same group as Home and Favorites, instead of a
+        // separate section between dividers (the newer layout's side menu)
+        public bool JoinMainSection { get; set; } = true;
+
+        // Also show links already in the web client's config.json (after ours)
+        public bool KeepConfigJsonLinks { get; set; } = true;
+
+        // The settings of the separate Custom Menu Links plugin were taken over
+        public bool MenuLinksImported { get; set; }
+
+        // The links of another author's Menu Links plugin were taken over
+        public bool OtherMenuLinksImported { get; set; }
+
+        // Links taken over from a plugin that wrote them into the web client's
+        // config.json. They stay in that file, so they are left out of it here,
+        // or they would show twice, and come back after being deleted.
+        public List<MenuLink> MovedConfigJsonLinks { get; set; } = new List<MenuLink>();
+
+        // Without links, config.json and index.html are served untouched.
+        // Someone who came from Custom Menu Links keeps what it did even with
+        // no links left: hand-made ones are for signed-in users only.
+        internal bool UsesMenuLinks => MenuLinks?.Count > 0 || !KeepConfigJsonLinks || MenuLinksImported || MovedConfigJsonLinks.Count > 0;
+    }
+
+    public class MenuLink
+    {
+        public string Name { get; set; } = string.Empty;
+
+        // Material icon name; empty shows the default link icon
+        public string Icon { get; set; } = string.Empty;
+
+        // An http(s) address, or a path on this server such as /web/#/home
+        public string Url { get; set; } = string.Empty;
+
+        // Used instead of the icon: an uploaded file or a web address
+        public string ImageUrl { get; set; } = string.Empty;
+
+        public bool TintImage { get; set; }
+
+        // Also show it in the newer layout's top bar on wide screens
+        public bool ShowInHeader { get; set; }
+
+        public bool Enabled { get; set; } = true;
     }
 
     public class UserMenuConfig
@@ -100,6 +163,13 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
 
         // Small heading above the section; empty for none
         public string Title { get; set; } = string.Empty;
+
+        // People can fold the section away by its heading (so it needs one).
+        // What they choose is kept in their browser; StartCollapsed is how it
+        // looks before that.
+        public bool Collapsible { get; set; }
+
+        public bool StartCollapsed { get; set; }
 
         // Entry keys in order: "stock:<name>" for an entry the menu already
         // has (matched on its original name) and "custom:<Id>" for our own

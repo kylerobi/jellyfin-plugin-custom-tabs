@@ -1,6 +1,8 @@
 ﻿using System.Linq;
 using Jellyfin.Plugin.CustomTabs.Configuration;
 using Jellyfin.Plugin.CustomTabs.Helpers;
+using Jellyfin.Plugin.CustomTabs.Services;
+using MediaBrowser.Common.Plugins;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -11,6 +13,13 @@ namespace Jellyfin.Plugin.CustomTabs.Controller
     [Route("[controller]")]
     public class CustomTabsController : ControllerBase
     {
+        private readonly IPluginManager m_plugins;
+
+        public CustomTabsController(IPluginManager plugins)
+        {
+            m_plugins = plugins;
+        }
+
         [Authorize]
         [HttpGet("Config")]
         public ActionResult<TabConfig[]> GetTabConfigs()
@@ -33,8 +42,17 @@ namespace Jellyfin.Plugin.CustomTabs.Controller
                 UserMenuOrder = config.UserMenuOrder,
                 HiddenDrawerTabs = config.HiddenDrawerTabs,
                 TabOverrides = config.TabOverrides,
+                HeaderIconOverrides = config.HeaderIconOverrides,
                 ShowSettingsLink = config.ShowSettingsLink,
                 FadeInHeader = config.FadeInHeader,
+                DashboardGroup = config.GroupDashboardPages && User.IsInRole("Administrator")
+                    ? new
+                    {
+                        Name = config.DashboardGroupName,
+                        All = config.DashboardGroupAll,
+                        Pages = CatalogPlugins.PageNames(m_plugins)
+                    }
+                    : null,
                 UserMenu = ForCurrentUser(config.UserMenu),
                 LeftMenu = ForCurrentUser(config.LeftMenu)
             });
@@ -55,6 +73,48 @@ namespace Jellyfin.Plugin.CustomTabs.Controller
                 Sections = menu.Sections,
                 Items = menu.Items.Where(item => !item.AdminOnly).ToArray()
             };
+        }
+
+        // The links and how to show them, for menuLinks.js
+        [Authorize]
+        [HttpGet("MenuLinks")]
+        public ActionResult GetMenuLinks()
+        {
+            PluginConfiguration config = CustomTabsPlugin.Instance.Configuration;
+            var links = (config.MenuLinks ?? new List<MenuLink>())
+                .Where(MenuLinksHook.IsShown)
+                .Select(link =>
+                {
+                    string image = (link.ImageUrl ?? string.Empty).Trim();
+                    bool hasImage = MenuLinksHook.IsSafeImage(image);
+                    return new
+                    {
+                        Name = link.Name.Trim(),
+                        Url = link.Url.Trim(),
+                        Icon = (link.Icon ?? string.Empty).Trim(),
+                        ImageUrl = hasImage ? image : string.Empty,
+                        TintImage = hasImage && link.TintImage,
+                        link.ShowInHeader
+                    };
+                })
+                .ToList();
+            Response.Headers["Cache-Control"] = "no-store";
+            return Ok(new { config.JoinMainSection, Links = links });
+        }
+
+        [AllowAnonymous]
+        [HttpGet("menuLinks.js")]
+        public ActionResult GetMenuLinksScript()
+        {
+            Stream? stream = typeof(CustomTabsPlugin).Assembly
+                .GetManifestResourceStream(typeof(CustomTabsPlugin).Namespace + ".Inject.menuLinks.js");
+            if (stream == null)
+            {
+                return NotFound();
+            }
+
+            Response.Headers["Cache-Control"] = "public, max-age=86400";
+            return File(stream, "application/javascript; charset=utf-8");
         }
 
         // Admin only: the raw image bytes are the request body.

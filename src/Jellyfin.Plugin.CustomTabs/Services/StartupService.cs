@@ -13,13 +13,17 @@ namespace Jellyfin.Plugin.CustomTabs.Services
 {
     public class StartupService : IScheduledTask
     {
-        public string Name => "Custom Tabs Startup";
+        public string Name => "Tabs and Menus Startup";
 
         public string Key => "Jellyfin.Plugin.CustomTabs.Startup";
         
-        public string Description => "Startup Service for Custom Tabs";
+        public string Description => "Startup Service for Tabs and Menus";
         
         public string Category => "Startup Services";
+
+        // Whether File Transformation edits the web client's files. Until then,
+        // and without that plugin, MenuLinksHook does.
+        public static bool Registered { get; private set; }
 
         private readonly ILogger<CustomTabsPlugin> m_logger;
 
@@ -62,7 +66,7 @@ namespace Jellyfin.Plugin.CustomTabs.Services
                 .GetMethod("RegisterTransformation");
             if (register == null)
             {
-                m_logger.LogWarning("CustomTabs: the File Transformation plugin wasn't found, so tabs can't be added. Install or update it.");
+                m_logger.LogInformation("CustomTabs: the File Transformation plugin wasn't found. Adding the tabs without it.");
                 return Task.CompletedTask;
             }
 
@@ -83,6 +87,7 @@ namespace Jellyfin.Plugin.CustomTabs.Services
                 register.Invoke(null, new[] { payloadObject });
             }
 
+            Registered = true;
             m_logger.LogInformation("CustomTabs: registered {Count} file transformations.", payloads.Length);
             return Task.CompletedTask;
         }

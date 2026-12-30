@@ -14,6 +14,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
         hiddenTabs: [],
         hiddenDrawerTabs: [],
         tabOverrides: {},
+        headerIconOverrides: {},
         hiddenHeaderIcons: [],
         userMenuHeaderIcons: [],
         userMenuOrder: [],
@@ -64,10 +65,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // The legacy header is shared by every page, so the right-hand
             // buttons go in regardless of which page is showing.
             this.loadConfigs().then((configs) => {
-                if (configs.length) {
-                    this.ensureIconStyles();
-                    this.ensureLegacyHeaderButtons(configs);
-                }
+                this.ensureIconStyles();
+                this.ensureLegacyHeaderButtons(configs);
             });
 
             this.waitForUI();
@@ -197,7 +196,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
         // the tabs still take too much room, the last tabs move into it as well.
         // Icons come and go by being added, or by plugins switching them on
         // (Jellyfin Enhanced marks its row data-ready once its icons may show)
-        phoneMoreWatchFor: { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-ready', 'class'] },
+        phoneMoreWatchFor: { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-ready', 'class', 'aria-label', 'title'] },
 
         startPhoneMore: function() {
             if (this.phoneMoreStarted || !document.head) {
@@ -294,13 +293,23 @@ if (typeof window.customTabsPlugin == 'undefined') {
                         if (own.length) {
                             el.classList.add(...own);
                         }
+                        // A replaced icon coming back changes no widths
+                        if (own.length === 1 && own[0] === 'customTabsIconReplaced') {
+                            return false;
+                        }
                         return own.length > 0 || ((this.phoneMoreHidden || []).indexOf(el) !== -1
                             && !el.classList.contains('customTabsPhoneHidden'));
                     };
                     if (changes.filter((change) => change.attributeName === 'class').map(lost).some(Boolean)) {
                         this.layoutPhoneMore();
-                    } else if (changes.some((change) => change.attributeName !== 'class')) {
+                    } else if (changes.some((change) => ['class', 'aria-label', 'title'].indexOf(change.attributeName) === -1)) {
                         run();
+                    }
+                    // A renamed icon was given a name again
+                    if (changes.some((change) => (change.attributeName === 'aria-label' || change.attributeName === 'title')
+                        && change.target.hasAttribute('data-ct-named')
+                        && change.target.getAttribute(change.attributeName) !== change.target.getAttribute('data-ct-named'))) {
+                        this.scheduleModernSync();
                     }
                 });
                 this.phoneMoreObserver.observe(toolbar, this.phoneMoreWatchFor);
@@ -705,15 +714,11 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 const row = document.createElement('button');
                 row.type = 'button';
                 row.setAttribute('role', 'menuitem');
-                const source = entry.button.querySelector('svg, .material-icons, [class*="material-icons"], img');
-                if (source) {
-                    const icon = source.cloneNode(true);
-                    icon.removeAttribute('id');
+                const icon = this.headerIconCopy(entry.button);
+                if (icon) {
                     row.appendChild(icon);
                 }
-                const named = entry.button.matches('[aria-label], [title]') ? entry.button
-                    : entry.button.querySelector('[aria-label], [title]');
-                const shown = (!entry.isTab && named && (named.getAttribute('aria-label') || named.getAttribute('title'))) || entry.label || 'Open';
+                const shown = (!entry.isTab && this.headerIconTitle(entry.button)) || entry.label || 'Open';
                 const text = document.createElement('span');
                 text.textContent = shown.charAt(0).toUpperCase() + shown.slice(1);
                 row.appendChild(text);
@@ -1592,7 +1597,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.configs = configs;
             this.configPromise = Promise.resolve(configs);
             this.applyTabOrder(order);
-            if (configs.length && this.isModernLayout()) {
+            if (this.isModernLayout()) {
                 this.initModern();
             }
             this.ensureSettingsLinks();
@@ -1635,6 +1640,25 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.showSettingsLink = showLink !== false;
             const fade = order.FadeInHeader !== undefined ? order.FadeInHeader : order.fadeInHeader;
             this.fadeInHeader = fade !== false;
+            const group = order.DashboardGroup || order.dashboardGroup;
+            this.dashboardGroup = group ? {
+                name: String(group.Name || group.name || '').trim() || 'KyleRobi Catalog',
+                all: !!(group.All || group.all),
+                pages: group.Pages || group.pages || []
+            } : null;
+            this.headerIconOverrides = {};
+            const iconOverrides = order.HeaderIconOverrides || order.headerIconOverrides;
+            (Array.isArray(iconOverrides) ? iconOverrides : []).forEach((o) => {
+                const key = String((o && (o.Key || o.key)) || '').toLowerCase();
+                if (key) {
+                    this.headerIconOverrides[key] = {
+                        Title: (o.Title || o.title || '').trim(),
+                        Icon: o.Icon || o.icon || '',
+                        ImageUrl: o.ImageUrl || o.imageUrl || '',
+                        TintImage: !!(o.TintImage || o.tintImage)
+                    };
+                }
+            });
             const overrides = order.TabOverrides || order.tabOverrides;
             this.tabOverrides = {};
             (Array.isArray(overrides) ? overrides : []).forEach((o) => {
@@ -1652,19 +1676,34 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
         },
 
-        // A "Custom Tabs" link to this plugin's settings page, for admins: in
+        // A "Tabs and Menus" link to this plugin's settings page, for admins: in
         // the user menu (profile picture) of the newer header, and in the
         // Admin section of the Settings page. Jellyfin only shows its own
         // admin links (Dashboard, Metadata) to admins, so the link is added
         // next to them and inherits that check. Turned off with
         // ShowSettingsLink on the settings page.
-        settingsPageHash: '#/configurationpage?name=' + encodeURIComponent('Custom Tabs'),
+        settingsPageHash: '#/configurationpage?name=' + encodeURIComponent('Tabs and Menus'),
+
+        // This plugin's own entry had another name up to 2.0.0. The settings
+        // page would list the remembered one as an entry that isn't there.
+        renameSeenEntry: function() {
+            try {
+                const old = window.localStorage.getItem('customTabs.userMenu') || '';
+                const renamed = old.replace('{"key":"stock:custom tabs","label":"Custom Tabs"}', '{"key":"stock:tabs and menus","label":"Tabs and Menus"}');
+                if (renamed !== old) {
+                    window.localStorage.setItem('customTabs.userMenu', renamed);
+                }
+            } catch (e) {
+                // storage blocked: nothing was remembered
+            }
+        },
 
         startSettingsLink: function() {
             if (this.settingsLinkStarted) {
                 return;
             }
             this.settingsLinkStarted = true;
+            this.renameSeenEntry();
 
             this.loadConfigs().then(() => {
                 this.settingsLinkReady = true;
@@ -1675,6 +1714,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     // Right away, before the new toolbar or menu is painted
                     this.followToolbar();
                     this.ensureLeftMenus();
+                    this.ensureDashboardGroup();
                     if (pending) {
                         return;
                     }
@@ -1694,6 +1734,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
 
             this.ensureLeftMenus();
+            this.ensureDashboardGroup();
             this.ensureUserMenuIcons();
             this.ensureUserMenuTabs();
             // With the whole menu edited, the layout below decides the order
@@ -1713,6 +1754,129 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.ensureUserMenuSettingsLink();
             this.ensurePreferencesSettingsLink();
             this.ensureUserMenuLayout();
+        },
+
+        // The Dashboard's menu lists every plugin's page. Those of the
+        // catalog's plugins go under one item that folds. Jellyfin's own
+        // links are only hidden; the copies here click them.
+        ensureDashboardGroup: function() {
+            const list = document.querySelector('ul[aria-labelledby="plugins-subheader"]');
+            if (!list) {
+                return;
+            }
+            if (this.dashboardList !== list) {
+                this.dashboardList = list;
+                if (this.dashboardObserver) {
+                    this.dashboardObserver.disconnect();
+                }
+                // Jellyfin rewrites a link's classes when its page opens
+                this.dashboardObserver = new MutationObserver(() => this.ensureDashboardGroup());
+                this.dashboardObserver.observe(list, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'href'] });
+            }
+
+            const settings = this.isAuthenticated() ? this.dashboardGroup : null;
+            let root = list.querySelector('.customTabsDashGroup');
+            const links = Array.from(list.querySelectorAll('a[href*="configurationpage"]')).filter((link) => !link.closest('.customTabsDashGroup'));
+            const pageOf = (link) => new URLSearchParams((link.getAttribute('href') || '').split('?')[1] || '').get('name') || '';
+            let members = settings ? links.filter((link) => settings.all || settings.pages.indexOf(pageOf(link)) !== -1) : [];
+            if (members.length < 2) {
+                members = [];
+            }
+            links.forEach((link) => {
+                const grouped = members.indexOf(link) !== -1;
+                if (link.classList.contains('customTabsGrouped') !== grouped) {
+                    link.classList.toggle('customTabsGrouped', grouped);
+                }
+            });
+            if (!members.length) {
+                if (root) {
+                    root.remove();
+                }
+                return;
+            }
+
+            this.ensureIconStyles();
+            const copyOf = (link) => {
+                const copy = link.cloneNode(true);
+                copy.classList.remove('customTabsGrouped', 'Mui-focusVisible');
+                copy.removeAttribute('id');
+                copy.querySelectorAll('.MuiTouchRipple-root').forEach((el) => el.remove());
+                return copy;
+            };
+            if (!root) {
+                root = document.createElement('li');
+                root.className = 'customTabsDashGroup';
+                root.style.listStyle = 'none';
+                const look = copyOf(members[0]);
+                const head = document.createElement('div');
+                head.className = look.className;
+                head.classList.remove('Mui-selected');
+                head.setAttribute('role', 'button');
+                head.setAttribute('tabindex', '0');
+                head.append(...look.childNodes);
+                const icon = head.querySelector('.MuiListItemIcon-root');
+                if (icon) {
+                    icon.innerHTML = '<span class="material-icons widgets" aria-hidden="true"></span>';
+                }
+                const arrow = document.createElement('span');
+                arrow.setAttribute('aria-hidden', 'true');
+                head.appendChild(arrow);
+                const toggle = () => {
+                    this.setFolded('dashboard', !this.isFolded('dashboard', { StartCollapsed: true }));
+                    this.ensureDashboardGroup();
+                };
+                head.addEventListener('click', (e) => {
+                    // On phones Jellyfin closes the menu on any click it hears of
+                    e.stopPropagation();
+                    toggle();
+                });
+                head.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggle();
+                    }
+                });
+                const box = document.createElement('div');
+                box.setAttribute('role', 'group');
+                root.append(head, box);
+                list.appendChild(root);
+            }
+
+            const [head, box] = root.children;
+            const folded = this.isFolded('dashboard', { StartCollapsed: true });
+            const label = head.querySelector('.MuiListItemText-primary') || head.querySelector('.MuiListItemText-root');
+            const signature = JSON.stringify([settings.name, folded, members.map((link) => copyOf(link).outerHTML)]);
+            if (root.__ctSig === signature) {
+                return;
+            }
+            root.__ctSig = signature;
+            label.textContent = settings.name;
+            box.setAttribute('aria-label', settings.name);
+            box.hidden = folded;
+            head.setAttribute('aria-expanded', String(!folded));
+            head.lastElementChild.className = 'material-icons ' + (folded ? 'expand_more' : 'expand_less');
+            // Closed, it shows that the open page is one of its own
+            head.classList.toggle('Mui-selected', folded && members.some((link) => link.classList.contains('Mui-selected')));
+
+            const focused = Array.from(box.children).indexOf(document.activeElement);
+            box.replaceChildren(...members.map((link) => {
+                const copy = copyOf(link);
+                copy.addEventListener('click', (e) => {
+                    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+                        return; // a new tab or window, as with any link
+                    }
+                    const own = links.find((el) => el === link && el.isConnected)
+                        || Array.from(list.querySelectorAll('a.customTabsGrouped')).find((el) => el.getAttribute('href') === copy.getAttribute('href'));
+                    if (own) {
+                        e.preventDefault();
+                        own.click();
+                    }
+                });
+                return copy;
+            }));
+            if (focused !== -1 && box.children[focused]) {
+                box.children[focused].focus();
+            }
         },
 
         // A button moved to the user menu stays in the header out of sight. Its
@@ -1770,8 +1934,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // Whatever order they are in: that is up to arrangeUserMenu or
             // ensureUserMenuLayout. Comparing it here too rebuilt the items on
             // every pass once the layout had moved them, so no click landed.
-            const current = existing.map((el) => el.getAttribute('data-label')).sort();
-            const labels = wanted.map((entry) => entry.label).sort();
+            const current = existing.map((el) => el.getAttribute('data-label') + (el.getAttribute('data-look') || '')).sort();
+            const labels = wanted.map((entry) => entry.label + this.headerIconLook(entry.button)).sort();
             if (current.length === labels.length && current.every((label, i) => label === labels[i])) {
                 return;
             }
@@ -1794,26 +1958,30 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 item.setAttribute('role', 'menuitem');
                 item.setAttribute('tabindex', '-1');
                 item.setAttribute('data-label', entry.label);
+                item.setAttribute('data-look', this.headerIconLook(entry.button));
                 item.__ctMenuRank = entry.rank;
 
                 const iconBox = item.querySelector('.MuiListItemIcon-root');
                 if (iconBox) {
-                    const source = entry.button.querySelector('svg, .material-icons, [class*="material-icons"], img');
-                    if (source) {
-                        const icon = source.cloneNode(true);
-                        icon.removeAttribute('id');
-                        iconBox.replaceChildren(icon);
-                    } else {
-                        iconBox.replaceChildren();
-                    }
+                    const icon = this.headerIconCopy(entry.button);
+                    iconBox.replaceChildren(...(icon ? [icon] : []));
                 }
 
                 const text = item.querySelector('.MuiListItemText-root .MuiTypography-root') || item.querySelector('.MuiListItemText-root');
                 if (text) {
-                    const named = entry.button.matches('[aria-label], [title]') ? entry.button
-                        : entry.button.querySelector('[aria-label], [title]');
-                    const shown = (named && (named.getAttribute('aria-label') || named.getAttribute('title'))) || entry.label;
+                    const shown = this.headerIconTitle(entry.button) || entry.label;
                     text.textContent = shown.charAt(0).toUpperCase() + shown.slice(1);
+                    // The menu's own editing knows a renamed icon by its original name
+                    const o = this.headerIconOverride(entry.button);
+                    if (o && o.Title) {
+                        const own = entry.label.charAt(0).toUpperCase() + entry.label.slice(1);
+                        const base = (name) => name.replace(/\s+/g, ' ').trim().replace(/\s*\([^)]*\)\s*$/, '');
+                        item.dataset.ctMenuKey = 'stock:' + base(own).toLowerCase();
+                        item.dataset.ctMenuLabel = base(own);
+                        item.dataset.ctMenuBase = base(this.menuEntryLabel(item));
+                        item.dataset.ctMenuShown = text.textContent;
+                        delete item.dataset.ctMenuTitle;
+                    }
                 }
 
                 item.addEventListener('click', (e) => {
@@ -2001,7 +2169,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
             const text = item.querySelector('.MuiListItemText-root .MuiTypography-root') || item.querySelector('.MuiListItemText-root');
             if (text) {
-                text.textContent = 'Custom Tabs';
+                text.textContent = 'Tabs and Menus';
             }
 
             // A copied item has none of React's handlers, so close the menu
@@ -2040,6 +2208,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 Sections: arr(get(raw, 'Sections')).map((s) => ({
                     Id: String(get(s, 'Id') || ''),
                     Title: String(get(s, 'Title') || ''),
+                    Collapsible: !!get(s, 'Collapsible'),
+                    StartCollapsed: !!get(s, 'StartCollapsed'),
                     Keys: arr(get(s, 'Keys')).map(lower)
                 })),
                 Items: arr(get(raw, 'Items')).map((i) => ({
@@ -2054,6 +2224,51 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     AdminOnly: !!get(i, 'AdminOnly')
                 })).filter((i) => i.Key)
             };
+        },
+
+        // Sections people can fold away by their heading. What someone chose is
+        // kept in their browser, under the menu and the section's id.
+        foldKey: function(menu, section) {
+            return section.Collapsible && section.Title.trim() ? menu + ':' + (section.Id || section.Title) : '';
+        },
+
+        foldChoices: null,
+
+        readFoldChoices: function() {
+            if (!this.foldChoices) {
+                try {
+                    this.foldChoices = JSON.parse(window.localStorage.getItem('customTabs.folded') || 'null');
+                } catch (e) {
+                    this.foldChoices = null;
+                }
+                if (!this.foldChoices || typeof this.foldChoices !== 'object' || Array.isArray(this.foldChoices)) {
+                    this.foldChoices = {};
+                }
+            }
+            return this.foldChoices;
+        },
+
+        isFolded: function(key, section) {
+            const choice = this.readFoldChoices()[key];
+            return typeof choice === 'boolean' ? choice : section.StartCollapsed;
+        },
+
+        setFolded: function(key, folded) {
+            this.foldChoices = null; // another tab may have changed it
+            const choices = this.readFoldChoices();
+            choices[key] = folded;
+            try {
+                window.localStorage.setItem('customTabs.folded', JSON.stringify(choices));
+            } catch (e) {
+                // storage blocked: it lasts until the page is loaded again
+            }
+        },
+
+        foldArrow: function() {
+            const arrow = document.createElement('span');
+            arrow.className = 'material-icons expand_more customTabsFoldArrow';
+            arrow.setAttribute('aria-hidden', 'true');
+            return arrow;
         },
 
         menuEntryLabel: function(el) {
@@ -2074,6 +2289,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 el.dataset.ctMenuLabel = base;
                 el.dataset.ctMenuBase = base;
                 delete el.dataset.ctMenuTitle;
+                delete el.dataset.ctMenuShown;
             }
             return el.dataset.ctMenuKey;
         },
@@ -2145,6 +2361,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
 
             if (!settings.Enabled) {
+                entries.forEach((el) => this.foldMenuEntry(el, false, false));
                 return;
             }
 
@@ -2203,6 +2420,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
 
             const desired = [];
+            const folded = new Set();
             let drawn = 0;
             layout.forEach((part) => {
                 const visible = part.els.filter(isShown);
@@ -2214,14 +2432,18 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 }
                 if (part.section.Title) {
                     const heading = this.menuPart(list, 'head' + drawn, 'heading');
-                    if (heading.textContent !== part.section.Title) {
-                        heading.textContent = part.section.Title;
+                    const foldKey = this.foldKey('user', part.section);
+                    const isFolded = !!foldKey && this.isFolded(foldKey, part.section);
+                    this.setMenuHeading(heading, part.section.Title, foldKey, isFolded);
+                    if (isFolded) {
+                        part.els.forEach((el) => folded.add(el));
                     }
                     desired.push(heading);
                 }
                 desired.push(...part.els);
                 drawn++;
             });
+            entries.forEach((el) => this.foldMenuEntry(el, folded.has(el), folded.has(el) || !isShown(el)));
             // Whatever is left (hidden entries, Jellyfin's own dividers)
             children.forEach((el) => {
                 if (desired.indexOf(el) !== -1) {
@@ -2309,12 +2531,63 @@ if (typeof window.customTabsPlugin == 'undefined') {
             return part;
         },
 
+        // The heading of a section, which folds it when foldKey is given
+        setMenuHeading: function(heading, title, foldKey, folded) {
+            const sig = JSON.stringify([title, foldKey, folded]);
+            if (heading.dataset.ctSig === sig) {
+                return;
+            }
+            heading.dataset.ctSig = sig;
+            heading.textContent = title;
+            heading.classList.toggle('customTabsFoldHead', !!foldKey);
+            heading.classList.toggle('customTabsFoldClosed', folded);
+            heading.style.pointerEvents = foldKey ? 'auto' : 'none';
+            if (!foldKey) {
+                heading.setAttribute('role', 'presentation');
+                heading.removeAttribute('tabindex');
+                heading.removeAttribute('aria-expanded');
+                heading.onclick = heading.onkeydown = null;
+                return;
+            }
+            // The menu's arrow keys stop at whatever has a tabindex
+            heading.setAttribute('role', 'menuitem');
+            heading.setAttribute('tabindex', '-1');
+            heading.setAttribute('aria-expanded', String(!folded));
+            heading.appendChild(this.foldArrow());
+            heading.onclick = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                this.setFolded(foldKey, !folded);
+                this.ensureUserMenuLayout();
+            };
+            heading.onkeydown = (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    heading.onclick(e);
+                }
+            };
+        },
+
+        // The menu's arrow keys get stuck on an entry that can't be seen,
+        // unless it says that it is disabled
+        foldMenuEntry: function(el, folded, skip) {
+            if (el.classList.contains('customTabsMenuFolded') !== folded) {
+                el.classList.toggle('customTabsMenuFolded', folded);
+            }
+            if (skip && !el.hasAttribute('aria-disabled')) {
+                el.setAttribute('aria-disabled', 'true');
+                el.dataset.ctSkip = '1';
+            } else if (!skip && el.dataset.ctSkip) {
+                el.removeAttribute('aria-disabled');
+                delete el.dataset.ctSkip;
+            }
+        },
+
         // Puts back the original name or icon once it isn't changed any more
         undoMenuEntryLook: function(el, o) {
             if (el.dataset.ctMenuTitle && !(o && o.Title)) {
                 const target = el.querySelector('.MuiListItemText-root .MuiTypography-root') || el.querySelector('.MuiListItemText-root');
                 if (target && el.dataset.ctMenuLabel) {
-                    target.textContent = el.dataset.ctMenuLabel;
+                    target.textContent = el.dataset.ctMenuShown || el.dataset.ctMenuLabel;
                 }
                 delete el.dataset.ctMenuTitle;
             }
@@ -2368,7 +2641,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
         },
 
         // Adds the administrator's own links (cloned from a plain entry, like
-        // the Custom Tabs settings link) and removes ones that are gone
+        // this plugin's settings link) and removes ones that are gone
         syncCustomMenuEntries: function(list, settings, isAdmin) {
             const wanted = (settings.Items || []).filter((i) => i.Key.indexOf('custom:') === 0 && i.Url && (isAdmin || !i.AdminOnly));
             const ids = wanted.map((i) => i.Key.substring('custom:'.length).replace(/[^a-z0-9]/g, ''));
@@ -2388,6 +2661,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     }
                     el = template.cloneNode(true);
                     el.classList.remove('Mui-focusVisible', 'Mui-selected', 'customTabsSettingsLink', 'customTabsMenuHidden', 'customTabsMenuDup');
+                    this.foldMenuEntry(el, false, false);
                     ['id', 'data-ct-menu-key', 'data-ct-menu-label'].forEach((a) => el.removeAttribute(a));
                     el.dataset.ctCustomId = id.replace(/[^a-z0-9]/g, '');
                     el.setAttribute('tabindex', '-1');
@@ -2604,7 +2878,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     }
                 }
                 label = label.replace(/\s*\([^)]*\)\s*$/, '');
-                return label && { link: link, key: 'stock:' + label.toLowerCase(), label: label, group: this.leftMenuGroup(link, label) };
+                // Another plugin can ask for a section of its own for its links
+                const marked = link.closest('[data-menu-section]');
+                const section = marked ? marked.getAttribute('data-menu-section').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+                return label && { link: link, key: 'stock:' + label.toLowerCase(), label: label, group: section ? 'links' : this.leftMenuGroup(link, label), section: section };
             }).filter((source) => {
                 if (!source) {
                     return false;
@@ -2714,10 +2991,14 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // Entries no section lists (a new library or plugin): with others
             // of their kind, otherwise at the end of the last section that
             // isn't for administrators
-            const has = (part, group) => part.entries.some((e) => e.source && e.source.group === group);
+            const has = (part, group) => part.entries.some((e) => e.source && e.source.group === group && !e.source.section);
             const last = layout.slice().reverse().find((part) => !has(part, 'admin') && !has(part, 'account')) || layout[layout.length - 1];
             const homes = {};
             Object.keys(byKey).filter((key) => !done.has(key)).forEach((key) => byKey[key].forEach((source) => {
+                if (source.section) {
+                    this.markedLeftSection(layout, source.section).entries.push({ key: key, source: source, item: items[key] });
+                    return;
+                }
                 const home = homes[source.group] = homes[source.group]
                     || layout.slice().reverse().find((part) => has(part, source.group)) || last;
                 home.entries[source.server ? 'unshift' : 'push']({ key: key, source: source, item: items[key] });
@@ -2727,6 +3008,24 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 part.entries = part.entries.filter((e) => !(e.item && e.item.Hidden));
             });
             return layout.filter((part) => part.entries.length);
+        },
+
+        // Where links go that ask for a section of their own: with the others
+        // that asked for it, in a section with that heading, or in a new one
+        // in front of the account and administrator entries
+        markedLeftSection: function(layout, title) {
+            const found = layout.find((part) => part.entries.some((e) => e.source && e.source.section === title))
+                || layout.find((part) => part.section.Title.trim().toLowerCase() === title.toLowerCase());
+            if (found) {
+                return found;
+            }
+            const part = {
+                section: { Id: 'added ' + title.toLowerCase(), Title: title, Collapsible: true, StartCollapsed: false, Keys: [] },
+                entries: []
+            };
+            const at = layout.findIndex((p) => p.entries.some((e) => e.source && /^(admin|account)$/.test(e.source.group)));
+            layout.splice(at === -1 ? layout.length : at, 0, part);
+            return part;
         },
 
         drawLeftMenu: function(state, settings, sources) {
@@ -2760,8 +3059,13 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     const heading = document.createElement(state.classic ? 'h3' : 'li');
                     heading.className = state.classic ? 'sidebarHeader'
                         : 'customTabsLeftHeading ' + (subheader ? subheader.className : 'customTabsLeftHeadingPlain');
-                    heading.textContent = part.section.Title;
-                    group.appendChild(heading);
+                    const foldKey = this.foldKey('left', part.section);
+                    if (foldKey) {
+                        this.foldLeftHeading(group, heading, part.section, foldKey);
+                    } else {
+                        heading.textContent = part.section.Title;
+                        group.appendChild(heading);
+                    }
                     if (!state.classic) {
                         group.classList.add('MuiList-subheader');
                         group.style.paddingTop = '0';
@@ -2780,6 +3084,44 @@ if (typeof window.customTabsPlugin == 'undefined') {
             if (state.paper.scrollTop !== top) {
                 state.paper.scrollTop = top;
             }
+        },
+
+        // A heading that folds its section. The same menu can be in the page
+        // twice (phone drawer, KefinTweaks' drawer), so all of them follow.
+        foldLeftHeading: function(group, heading, section, foldKey) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'customTabsFoldButton';
+            const title = document.createElement('span');
+            title.textContent = section.Title;
+            button.append(title, this.foldArrow());
+            heading.classList.add('customTabsFoldHead');
+            heading.appendChild(button);
+            group.appendChild(heading);
+            group.dataset.ctFold = foldKey;
+            const show = (el, folded) => {
+                el.classList.toggle('customTabsFoldClosed', folded);
+                el.querySelector('.customTabsFoldButton').setAttribute('aria-expanded', String(!folded));
+            };
+            show(group, this.isFolded(foldKey, section));
+            button.addEventListener('click', (e) => {
+                // Jellyfin's phone menu closes on any click or key inside it
+                e.preventDefault();
+                e.stopPropagation();
+                const folded = !group.classList.contains('customTabsFoldClosed');
+                this.setFolded(foldKey, folded);
+                show(group, folded);
+                document.querySelectorAll('.customTabsLeftMenu [data-ct-fold]').forEach((el) => {
+                    if (el.dataset.ctFold === foldKey) {
+                        show(el, folded);
+                    }
+                });
+            });
+            button.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.stopPropagation();
+                }
+            });
         },
 
         // A copy of an entry without what other plugins find theirs by (ids and
@@ -2912,11 +3254,13 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 }
                 sections = groups.map((g, i) => (Array.isArray(sections) && Array.isArray(sections[i]) ? sections[i] : []));
                 const known = {};
-                sections.forEach((s) => s.forEach((e) => { known[e.key] = true; }));
+                sections.forEach((s) => s.forEach((e) => { known[e.key] = e; }));
                 sources.forEach((s) => {
                     if (!known[s.key]) {
-                        known[s.key] = true;
-                        sections[groups.indexOf(s.group)].push({ key: s.key, label: s.label });
+                        known[s.key] = s.section ? { key: s.key, label: s.label, section: s.section } : { key: s.key, label: s.label };
+                        sections[groups.indexOf(s.group)].push(known[s.key]);
+                    } else if (s.section && known[s.key].section !== s.section) {
+                        known[s.key].section = s.section;
                     }
                 });
                 const json = JSON.stringify({ sections: sections });
@@ -2952,7 +3296,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
                 const text = link.querySelector('.listItemBodyText');
                 if (text) {
-                    text.textContent = 'Custom Tabs';
+                    text.textContent = 'Tabs and Menus';
                 }
 
                 anchor.after(link);
@@ -3284,7 +3628,19 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // Jellyfin Enhanced gives its header buttons a display of their own, by
                 // id and with !important, which brought switched-off icons back. The
                 // :not(#...) matches everything and only makes this rule the stronger one
-                + '.customTabsHidden:not(#customTabs):not(#customTabs),.customTabsEmptyWrapper,.customTabsMenuHidden,.customTabsMenuDup{display:none !important;}'
+                + '.customTabsHidden:not(#customTabs):not(#customTabs),.customTabsGrouped:not(#customTabs):not(#customTabs),.customTabsIconReplaced:not(#customTabs):not(#customTabs),.customTabsEmptyWrapper,.customTabsMenuHidden,.customTabsMenuDup{display:none !important;}'
+                // Folded entries keep their width: the menu would change size
+                // with every click, and the user menu grow off the screen
+                + '.customTabsMenuFolded,.customTabsLeftMenu .customTabsFoldClosed>:not(.customTabsFoldHead){visibility:hidden !important;'
+                + 'height:0 !important;min-height:0 !important;margin-block:0 !important;padding-block:0 !important;border-block:0 !important;overflow:hidden !important;}'
+                + 'li.customTabsMenuHeading.customTabsFoldHead{display:flex;align-items:center;justify-content:space-between;cursor:pointer;}'
+                + 'li.customTabsMenuHeading.customTabsFoldHead:is(:hover,:focus-visible){opacity:1 !important;}'
+                + '.customTabsFoldButton{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0;padding:0;border:0;'
+                + 'background:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;text-align:start;cursor:pointer;}'
+                + '.customTabsFoldButton:focus-visible,li.customTabsMenuHeading.customTabsFoldHead:focus-visible{outline:2px solid currentColor;outline-offset:-2px;}'
+                + '.customTabsFoldArrow{font-size:1.5rem !important;width:1em;height:1em;line-height:1;overflow:hidden;flex:none;transition:transform .15s;}'
+                + '.sidebarHeader>.customTabsFoldButton{padding-inline-end:1em;}'
+                + '.customTabsFoldClosed .customTabsFoldArrow{transform:rotate(-90deg);}'
                 // Header icons moved to the user menu stay clickable by script and
                 // sit at the header's right edge, so their popups open there.
                 // Repeated class beats themes that size every header button.
@@ -3304,6 +3660,14 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + '.customTabsLeftHeadingPlain{padding:12px 16px 4px;font-size:.875rem;opacity:.7;list-style:none;}'
                 + '.customTabsIconOnly{margin-left:0 !important;margin-right:0 !important;}'
                 + '.customTabsOverrideIcon.material-icons{font-size:20px;}'
+                // The Dashboard menu's folding item, like Jellyfin's Libraries there
+                + '.customTabsDashGroup>[aria-expanded] .material-icons{font-size:1.5rem;}'
+                + '.customTabsDashGroup>[role="group"][hidden]{display:none !important;}'
+                + '.customTabsDashGroup>[role="group"]>a{padding-inline-start:32px;}'
+                // Another icon in one of Jellyfin's (or a plugin's) header buttons
+                + '.MuiIconButton-root .customTabsHeaderIcon.material-icons{font-size:1.5rem;}'
+                + '.customTabsHeaderIcon.customTabImage{height:1.5rem;max-width:3rem;display:block;}'
+                + '.customTabsHeaderIcon.customTabMaskIcon{width:1.5rem;height:1.5rem;display:block;}'
                 // Default icons are masks filled with the text colour
                 + '.customTabMaskIcon{display:inline-block;width:1.4em;height:1.4em;background-color:currentColor;vertical-align:middle;'
                 + '-webkit-mask:var(--ct-mask) center/contain no-repeat;mask:var(--ct-mask) center/contain no-repeat;}'
@@ -3416,6 +3780,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
         // add icons with only an id or an icon-font glyph, and some redraw
         // their buttons with a different attribute set (e.g. the tooltip
         // moving between title and aria-label), so matching tries them all.
+        // With an icon renamed on the settings page, these are its own names.
         nativeButtonNames: function(el) {
             const names = [];
             const add = (value) => {
@@ -3426,8 +3791,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
             };
 
             const nodes = [el].concat(Array.from(el.querySelectorAll('[aria-label], [title], [id]')));
-            nodes.forEach((node) => add(node.getAttribute('aria-label')));
-            nodes.forEach((node) => add(node.getAttribute('title')));
+            nodes.forEach((node) => add(this.ownName(node, 'aria-label')));
+            nodes.forEach((node) => add(this.ownName(node, 'title')));
             // React and MUI generate ids like ":r3:" that change between loads
             nodes.forEach((node) => {
                 if (node.id && node.id.indexOf(':') === -1 && !this.isOurHeaderButton(node)) {
@@ -3435,13 +3800,181 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 }
             });
 
-            const glyph = el.querySelector('.material-icons, .material-icons-outlined, .material-symbols-outlined, .material-symbols-rounded');
+            const glyph = Array.from(el.querySelectorAll('.material-icons, .material-icons-outlined, .material-symbols-outlined, .material-symbols-rounded'))
+                .find((icon) => !icon.classList.contains('customTabsHeaderIcon'));
             if (glyph) {
                 add(glyph.textContent);
-                add(Array.from(glyph.classList).find((c) => c.indexOf('material-') !== 0));
+                add(Array.from(glyph.classList).find((c) => c.indexOf('material-') !== 0 && c.indexOf('customTabs') !== 0));
             }
 
             return names;
+        },
+
+        // An aria-label or title as it was before applyHeaderIconName changed it
+        ownName: function(node, attribute) {
+            const value = node.getAttribute(attribute);
+            const kept = node.getAttribute(`data-ct-own-${attribute}`);
+            return (kept !== null && value === node.getAttribute('data-ct-named') ? kept : value) || '';
+        },
+
+        // The settings page's changes to one of Jellyfin's (or another
+        // plugin's) header icons, or null
+        headerIconOverride: function(control) {
+            const all = this.headerIconOverrides || {};
+            if (!Object.keys(all).length || this.ourHeaderButtonIn(control)) {
+                return null;
+            }
+            const key = this.headerIconKeys(control).find((name) => Object.prototype.hasOwnProperty.call(all, name));
+            return key ? all[key] : null;
+        },
+
+        // Changes when an icon's copies in the user menu have to be made again
+        headerIconLook: function(control) {
+            const o = this.headerIconOverride(control);
+            return o ? JSON.stringify([o.Title, o.Icon, o.ImageUrl, o.TintImage]) : '';
+        },
+
+        // The name to show for a header button in a menu
+        headerIconTitle: function(button) {
+            const o = this.headerIconOverride(button);
+            if (o && o.Title) {
+                return o.Title;
+            }
+            const named = button.matches('[aria-label], [title]') ? button : button.querySelector('[aria-label], [title]');
+            return named ? this.ownName(named, 'aria-label') || this.ownName(named, 'title') : '';
+        },
+
+        // An icon to show for a header button in a menu
+        headerIconCopy: function(button) {
+            const o = this.headerIconOverride(button);
+            const own = o && (o.ImageUrl || o.Icon) ? this.buildTabIcon({ ImageUrl: o.ImageUrl, Icon: o.Icon, TintImage: o.TintImage }) : null;
+            if (own) {
+                return own;
+            }
+            // (never one put there for a change that has just been undone)
+            const source = Array.from(button.querySelectorAll('svg, .material-icons, [class*="material-icons"], img'))
+                .find((el) => !el.classList.contains('customTabsHeaderIcon'));
+            if (!source) {
+                return null;
+            }
+            const icon = source.cloneNode(true);
+            icon.removeAttribute('id');
+            icon.classList.remove('customTabsIconReplaced');
+            return icon;
+        },
+
+        // Gives one header button another name or icon, in place. Does
+        // nothing when all is as it should be, and undoes itself.
+        applyHeaderIconOverride: function(item) {
+            if (this.ourHeaderButtonIn(item)) {
+                return;
+            }
+            const o = this.headerIconOverride(item);
+            if (!o && !item.querySelector('.customTabsHeaderIcon') && !item.hasAttribute('data-ct-named') && !item.querySelector('[data-ct-named]')) {
+                return;
+            }
+            this.applyHeaderIconName(item, (o && o.Title) || '');
+
+            const replacement = o && (o.ImageUrl || o.Icon) ? { ImageUrl: o.ImageUrl, Icon: o.Icon, TintImage: o.TintImage } : null;
+            const signature = replacement ? `${o.ImageUrl}|${o.Icon}|${o.TintImage ? 't' : ''}` : '';
+            let ours = item.querySelector('.customTabsHeaderIcon');
+            if (replacement && (!ours || ours.dataset.ctSig !== signature)) {
+                const icon = this.buildTabIcon(replacement);
+                if (icon) {
+                    icon.classList.add('customTabsHeaderIcon');
+                    icon.dataset.ctSig = signature;
+                }
+                if (ours && icon) {
+                    ours.replaceWith(icon);
+                } else if (ours) {
+                    ours.remove();
+                }
+                ours = icon;
+            } else if (!replacement && ours) {
+                ours.remove();
+                ours = null;
+            }
+
+            const glyph = Array.from(item.querySelectorAll('svg, .material-icons, [class*="material-icons"], [class*="material-symbols"], img'))
+                .find((el) => !el.classList.contains('customTabsHeaderIcon'));
+            if (ours && !ours.isConnected) {
+                if (glyph) {
+                    glyph.parentElement.insertBefore(ours, glyph);
+                } else {
+                    const control = this.headerControlsIn(item)[0] || item;
+                    control.insertBefore(ours, control.firstChild);
+                }
+            }
+            // A name the icon font doesn't have draws nothing: keep the original
+            const drawn = !!ours && (!ours.classList.contains('material-icons')
+                || ['none', 'normal', ''].indexOf(window.getComputedStyle(ours, '::before').content) === -1);
+            item.querySelectorAll('.customTabsIconReplaced').forEach((el) => {
+                if (!drawn || el !== glyph) {
+                    el.classList.remove('customTabsIconReplaced');
+                }
+            });
+            if (drawn && glyph && !glyph.classList.contains('customTabsIconReplaced')) {
+                glyph.classList.add('customTabsIconReplaced');
+            }
+        },
+
+        applyHeaderIconName: function(item, title) {
+            const attributes = ['aria-label', 'title'];
+            const nodes = [item].concat(Array.from(item.querySelectorAll('[aria-label], [title], [data-ct-named]')))
+                .filter((node) => !node.closest('svg'));
+            const set = (node, name, value) => {
+                if (value === null ? node.hasAttribute(name) : node.getAttribute(name) !== value) {
+                    if (value === null) {
+                        node.removeAttribute(name);
+                    } else {
+                        node.setAttribute(name, value);
+                    }
+                }
+            };
+            let named = false;
+            nodes.forEach((node) => {
+                const own = attributes.map((name) => (node.hasAttribute(name) ? this.ownName(node, name) : null));
+                attributes.forEach((name, i) => {
+                    if (own[i] === null) {
+                        set(node, `data-ct-own-${name}`, null);
+                    } else if (title) {
+                        named = true;
+                        set(node, `data-ct-own-${name}`, own[i]);
+                        set(node, name, title);
+                    } else {
+                        // One this gave to an icon without a name goes again
+                        set(node, name, node.hasAttribute(`data-ct-own-${name}`) && own[i] === '' ? null : own[i]);
+                        set(node, `data-ct-own-${name}`, null);
+                    }
+                });
+                set(node, 'data-ct-named', title && own.some((value) => value !== null) ? title : null);
+            });
+            if (title && !named) {
+                const control = this.headerControlsIn(item)[0] || item;
+                control.setAttribute('data-ct-own-title', '');
+                control.setAttribute('data-ct-named', title);
+                control.setAttribute('title', title);
+            }
+        },
+
+        // Jellyfin draws the tooltip of a button itself, from its own name
+        renameHeaderTooltips: function() {
+            const tips = document.querySelectorAll('.MuiTooltip-tooltip');
+            if (!tips.length) {
+                return;
+            }
+            document.querySelectorAll('header.MuiAppBar-root [data-ct-named]').forEach((node) => {
+                if (!node.matches(':hover, :focus-visible')) {
+                    return;
+                }
+                const own = this.ownName(node, 'aria-label') || this.ownName(node, 'title');
+                tips.forEach((tip) => {
+                    const text = Array.from(tip.childNodes).find((child) => child.nodeType === Node.TEXT_NODE);
+                    if (own && text && text.data === own) {
+                        text.data = node.getAttribute('data-ct-named');
+                    }
+                });
+            });
         },
 
         // The name shown on the settings page
@@ -3570,6 +4103,16 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     });
                 }
             });
+            items.forEach((item) => {
+                const controls = this.headerControlsIn(item);
+                if (controls.length <= 1) {
+                    this.applyHeaderIconOverride(item);
+                } else {
+                    // A group: each icon on its own
+                    controls.filter((control) => !controls.some((other) => other !== control && control.contains(other)))
+                        .forEach((control) => this.applyHeaderIconOverride(control));
+                }
+            });
             // Remembered, so they can go straight back if a redraw drops them
             this.iconClasses = new Map();
             items.forEach((item) => [item].concat(this.headerControlsIn(item)).forEach((el) => {
@@ -3578,6 +4121,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     this.iconClasses.set(el, own);
                 }
             }));
+            items.forEach((item) => item.querySelectorAll('.customTabsIconReplaced')
+                .forEach((el) => this.iconClasses.set(el, ['customTabsIconReplaced'])));
 
             // Icons inside the tab bar never belong there: Jellyfin Enhanced
             // puts its tray at the start of it, before the logo, because it
@@ -3803,8 +4348,14 @@ if (typeof window.customTabsPlugin == 'undefined') {
             let added = false;
             wanted.forEach(({ config, i }) => {
                 const id = `customTabHeaderButton_${i}`;
-                if (document.getElementById(id)) {
+                const existing = document.getElementById(id);
+                if (existing && existing.closest('header.MuiAppBar-root')) {
                     return;
+                }
+                if (existing) {
+                    // Left in the classic header, which the dashboard uses and
+                    // which is out of sight here
+                    existing.remove();
                 }
 
                 const button = template.cloneNode(false);
@@ -3834,6 +4385,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // can be reordered and listed on the settings page
             this.recordHeaderIcons(group.items);
             this.arrangeHeaderIcons(container, group.items);
+            this.renameHeaderTooltips();
             this.pinUserMenu(container, toolbar.closest('header') || toolbar);
         },
 
@@ -3891,12 +4443,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
 
             this.loadConfigs().then((configs) => {
-                if (!configs.length) {
-                    console.debug('CustomTabs: No tabs configured, nothing to add');
-                    this.headerSynced = true;
-                    return;
-                }
-
+                // Without any custom tabs too: the header's own tabs and icons
+                // can be edited as well
                 this.ensureModernStyles();
                 this.ensureIconStyles();
                 this.syncModern();
@@ -3952,13 +4500,19 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 return;
             }
 
-            if (!this.configs || !this.configs.length) {
+            if (!this.configs) {
                 return;
             }
 
             this.modernMutating = true;
             try {
-                this.ensureModernTabs();
+                // Nothing set for tabs: Jellyfin's stay as they are. (Once
+                // changed on this page, they also need changing back.)
+                this.tabsEdited = this.tabsEdited || !!(this.configs.length || this.tabOrder.length || this.hiddenTabs.length
+                    || this.hiddenDrawerTabs.length || Object.keys(this.tabOverrides).length);
+                if (this.tabsEdited) {
+                    this.ensureModernTabs();
+                }
                 this.ensureModernHeaderButtons();
                 this.renderModernContent();
             } finally {
@@ -4218,7 +4772,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             if (el.classList.contains('MuiIconButton-edgeStart') || el.querySelector('svg[data-testid="MenuIcon"]')) {
                 return true;
             }
-            const label = (el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
+            const label = (this.ownName(el, 'aria-label') || this.ownName(el, 'title')).trim();
             return /^(open |toggle |show )?(the )?(main |navigation )?(menu|navigation|drawer|sidebar)$/i.test(label);
         },
 
@@ -4228,7 +4782,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             if (el.classList.contains('headerUserButton') || el.querySelector('.MuiAvatar-root')) {
                 return true;
             }
-            const label = (el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
+            const label = (this.ownName(el, 'aria-label') || this.ownName(el, 'title')).trim();
             return /^(user menu|account|my account|profile|user profile)$/i.test(label);
         },
 
@@ -4453,7 +5007,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             if (el.querySelector('svg[data-testid="ArrowBackIcon"], svg[data-testid="ArrowBackIosIcon"], svg[data-testid="ArrowBackIosNewIcon"]')) {
                 return true;
             }
-            const label = (el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
+            const label = (this.ownName(el, 'aria-label') || this.ownName(el, 'title')).trim();
             return /^(go )?back$/i.test(label);
         },
 

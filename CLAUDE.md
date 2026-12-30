@@ -1,6 +1,6 @@
 # Working on this repository
 
-Jellyfin plugin (C#, `src/Jellyfin.Plugin.CustomTabs/`) that adds custom tabs to the Jellyfin web client. This fork releases **Jellyfin 12** builds; 10.x users use the original author's catalog. See README.md for setup and behaviour.
+Jellyfin plugin (C#, `src/Jellyfin.Plugin.CustomTabs/`) called **Tabs and Menus** (Custom Tabs up to 2.0.0) that adds custom tabs and menu links to the Jellyfin web client and edits its menus. The DLL, namespace, `CustomTabs/*` routes and settings file keep the old name on purpose, so settings carry over and other plugins still find it. This fork releases **Jellyfin 12** builds; 10.x users use the original author's catalog. See README.md for setup and behaviour.
 
 ## Test builds before pull requests
 
@@ -39,8 +39,23 @@ Build into a scratch folder, not the repository, and send the zip from a folder 
 
 To install a test build by hand:
 1. Stop Jellyfin.
-2. Unzip it so `Jellyfin.Plugin.CustomTabs.dll` sits in `plugins/Custom Tabs_<version>/`.
+2. Unzip it so `Jellyfin.Plugin.CustomTabs.dll` sits in `plugins/Tabs and Menus_<version>/`.
 3. Start Jellyfin and check that Dashboard → Plugins shows that version.
+
+## Menu links and the plugins this one replaces
+
+- Menu links came from the Custom Menu Links plugin. `MenuLinksHook` edits `/web/config.json` and `/web/index.html` as they are served (an `IStartupFilter`, so request paths include the base URL); `Inject/menuLinks.js` adds the token to that request and draws images and the top bar with one stylesheet. It must never change elements in Jellyfin's own menu, and any failure must serve the file unchanged. Without links the files are served untouched (`UsesMenuLinks`).
+- `MovedSettings` runs when the plugin loads. It imports the links while the other plugin is loaded, and `MovedPlugins` uninstalls Custom Menu Links only once the import was saved. In that first start both are loaded, so its filter is wrapped (`UnlessTakenOver`); this needs a plugin name that sorts after "Custom Menu Links".
+- Menu link plugins by other authors are never uninstalled without the administrator pressing the button in the settings, and only plugins that do nothing but add menu links belong in that list (`otherLinkPlugins` in `config.html`). They write their links into `config.json`, hence `MovedConfigJsonLinks`.
+- Jellyfin only clears out old versions with the same name, so `MovedPlugins.RemoveOldName` deletes earlier ones. While the main catalog still says "Custom Tabs", Jellyfin installs new versions under that name too, so it also puts the right name into this version's own `meta.json`. The user menu's key for this plugin's own entry follows the name (`stock:tabs and menus`).
+- Jellyfin App Guide adds its sidebar link through `CustomTabsPlugin.Instance` and `MenuLinks` (a `List` with `Name`, `Icon`, `Url`), so keep those names.
+- Foldable sections (`Collapsible`, `StartCollapsed`): the choice is kept in localStorage `customTabs.folded` under `left:` or `user:` and the section's id. Clicks on a left menu heading must not reach Jellyfin, or its phone menu closes. Hidden user menu entries get `aria-disabled`, or the menu's arrow keys get stuck on them. The classic layout is `localStorage.layout` = `desktop-legacy`.
+- Other plugins can put `data-menu-section="Name"` on their links (or a parent) in Jellyfin's left menu. When the left menu is edited, those links get a foldable section with that name (`markedLeftSection`, `splitMarked` in the settings). Network Pages uses it, so keep the attribute.
+- Edited header icons (`HeaderIconOverrides`, `applyHeaderIconOverride`): an icon is known by its own name, so read names with `ownName`, never the attribute; the original is kept in `data-ct-own-*`. The original glyph is only hidden, and Jellyfin's tooltip is reworded as it opens. All of this also runs without any custom tabs.
+- The Dashboard menu's folding item (`ensureDashboardGroup`): the pages belong to plugins whose `owner` is `kylerobi` or whose id is in `Helpers/CatalogPlugins.cs`; add a new plugin's id there. Jellyfin's links are only hidden, copies click them. Clicks on the item itself must not reach Jellyfin, or its phone menu closes. The page list goes to administrators only.
+- Without File Transformation, `MenuLinksHook` puts the same patches (`TransformationPatches`) into `index.html` and the classic home page's chunk itself. `StartupService.Registered` says which of the two does it; never both.
+- The other plugins of the catalog ask for this one: `docs/needs-tabs-and-menus.html` is the notice at the top of their settings pages (install, replace Custom Tabs, turn on, or restart). Change it here first, then copy it to them. It asks and never blocks. `first` in it is the first version called Tabs and Menus.
+- Test updates by really installing over the released versions, and restart twice.
 
 ## Checking compatibility
 
@@ -51,7 +66,7 @@ To install a test build by hand:
 ## Releases
 
 - Releases happen after the PR is merged, from the latest `main`. Claude publishes them with the **Publish release** button, but only after asking the maintainer and getting a yes each time:
-  `gh api -X POST repos/kylerobi/jellyfin-plugin-custom-tabs/actions/workflows/build.yml/dispatches -f ref=main -f 'inputs[release_version]=X.Y.Z' -f 'inputs[changelog]=What changed, for people updating'`
+  `gh api -X POST repos/kylerobi/jellyfin-plugin-tabs-and-menus/actions/workflows/build.yml/dispatches -f ref=main -f 'inputs[release_version]=X.Y.Z' -f 'inputs[changelog]=What changed, for people updating'`
   (or Actions → Build → Run workflow on `main`). The workflow creates the `vX.Y.Z` tag and release, then updates `manifest.json`. The maintainer can still release by creating a `vX.Y.Z` tag on GitHub.
 - Don't delete or recreate a release after the workflow has run: the zip is attached to the original release, so a recreated one has no download and Jellyfin fails to install it.
 - The release job refuses tags that aren't the latest commit on `main`, checks the uploaded zip, then commits the new version to `manifest.json` on `main`. Never edit `manifest.json` by hand except to remove a broken entry or reword a version's `changelog`.

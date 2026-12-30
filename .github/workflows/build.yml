@@ -272,7 +272,10 @@ jobs:
             # Same plugin details as manifest.json, with only beta versions.
             python3 -I -c 'import json; m = json.load(open("manifest.json")); [p.update(versions=[]) for p in m]; json.dump(m, open("manifest-beta.json", "w"), indent=2)'
           fi
-          python3 -I scripts/update_manifest.py manifest-beta.json \
+          # Use the manifest script from the beta commit, so its plugin name and description show before they reach main.
+          git fetch -q --depth=1 origin "$GITHUB_SHA"
+          git show "$GITHUB_SHA:scripts/update_manifest.py" > "$RUNNER_TEMP/update_manifest.py"
+          python3 -I "$RUNNER_TEMP/update_manifest.py" manifest-beta.json \
             --version "$VERSION" \
             --zip "$zip" \
             --url "$url" \

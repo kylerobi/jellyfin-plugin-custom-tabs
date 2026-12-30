@@ -32,6 +32,8 @@
       <EmbeddedResource Include="Configuration\config.html" />
       <None Remove="Inject\addCustomTabs.js" />
       <EmbeddedResource Include="Inject\addCustomTabs.js" />
+      <None Remove="Inject\menuLinks.js" />
+      <EmbeddedResource Include="Inject\menuLinks.js" />
       <None Remove="Inject\tabTemplate.html" />
       <EmbeddedResource Include="Inject\tabTemplate.html" />
       

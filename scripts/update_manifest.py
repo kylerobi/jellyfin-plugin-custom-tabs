@@ -13,6 +13,11 @@ import json
 import re
 
 GUID = "fbacd0b6-fd46-4a05-b0a4-2045d6a135b0"
+DETAILS = {
+    "name": "Tabs and Menus",
+    "description": "Add your own tabs and menu links to the Jellyfin web client, and arrange its tabs, header icons, left menu and user menu. Previously called Custom Tabs, and includes Custom Menu Links.",
+    "overview": "Add tabs and menu links, and arrange the menus of the Jellyfin web client."
+}
 
 
 def main() -> None:
@@ -53,6 +58,8 @@ def main() -> None:
     versions.append(entry)
     versions.sort(key=lambda v: tuple(int(x) for x in v["version"].split(".")), reverse=True)
     package["versions"] = versions
+    # The name changed after 2.0.0, so each list gets it with its first version under the new name.
+    package.update(DETAILS)
 
     with open(a.manifest, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
