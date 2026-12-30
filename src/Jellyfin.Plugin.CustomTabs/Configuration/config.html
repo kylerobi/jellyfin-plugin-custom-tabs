@@ -192,6 +192,8 @@
         #customTabsConfigurationPage .customTabChevron { flex: none; width: .55em; height: .55em; border-right: .15em solid currentColor; border-bottom: .15em solid currentColor; transform: rotate(45deg); margin: 0 .3em .25em; transition: transform .15s; }
         #customTabsConfigurationPage .customTabCollapsed .customTabChevron { transform: rotate(-45deg); margin-bottom: 0; }
         #customTabsConfigurationPage .customTabCollapsed .customTabBody { display: none; }
+        #customTabsConfigurationPage .customTabInside { margin: 1.5em 0 0; background: rgba(255,255,255,.03); }
+        @media (max-width: 40em) { #customTabsConfigurationPage .customTabInside { padding: .8em; margin-inline: -.7em; } #customTabsConfigurationPage .customTabInside .customTabInside { margin-inline: -.1em; } }
         #customTabsConfigurationPage .customTabCard.customTabCollapsed { padding-bottom: 1em; }
         #customTabsConfigurationPage .customTabOrderSection { margin-bottom: 2em; }
         #customTabsConfigurationPage .customTabOrderList { list-style: none; margin: .8em 0 0; padding: 0; border: 1px solid rgba(255,255,255,.15); border-radius: .5em; }
@@ -1960,7 +1962,7 @@
                             const get = function (o, n) { return o ? (o[n] !== undefined ? o[n] : o[n.charAt(0).toLowerCase() + n.slice(1)]) : undefined; };
                             const um = { enabled: !!get(saved, 'Enabled'), dedupe: get(saved, 'RemoveDuplicates') !== false, sections: [], items: {}, expanded: [] };
                             (get(saved, 'Sections') || []).forEach(function (s) {
-                                um.sections.push({ id: get(s, 'Id') || CustomTabsConfig.newId(), title: get(s, 'Title') || '', fold: !!get(s, 'Collapsible') || !!get(s, 'Nested'), foldStart: !!get(s, 'StartCollapsed'), nested: !!get(s, 'Nested'),
+                                um.sections.push({ id: get(s, 'Id') || CustomTabsConfig.newId(), title: get(s, 'Title') || '', fold: !!get(s, 'Collapsible') || !!get(s, 'Nested'), foldStart: !!get(s, 'StartCollapsed'), nested: !!get(s, 'Nested'), level: parseInt(get(s, 'Level'), 10) || 0,
                                     Icon: get(s, 'Icon') || '', ImageUrl: get(s, 'ImageUrl') || '', TintImage: !!get(s, 'TintImage'), keys: (get(s, 'Keys') || []).map(function (k) { return String(k).toLowerCase(); }) });
                             });
                             (get(saved, 'Items') || []).forEach(function (i) {
@@ -2020,8 +2022,10 @@
                                         if (!home) {
                                             home = { id: CustomTabsConfig.newId(), title: e.title || e.section, fold: true, foldStart: !!e.folded, nested: !!e.nested, Icon: e.icon || '', keys: [] };
                                             // one that is an entry itself goes below Home
+                                            // (never between a section and the ones inside it)
                                             const main = e.nested ? sections.findIndex(function (s) { return s.keys.indexOf('stock:home') !== -1; }) : -1;
-                                            const at = main !== -1 ? main + 1 : sections.findIndex(function (s) { return s.keys.some(function (k) { return /^stock:(dashboard|metadata manager|settings|sign out)$/.test(k); }); });
+                                            let at = main !== -1 ? main + 1 : sections.findIndex(function (s) { return s.keys.some(function (k) { return /^stock:(dashboard|metadata manager|settings|sign out)$/.test(k); }); });
+                                            while (at > 0 && sections[at] && sections[at].level) { at += main !== -1 ? 1 : -1; }
                                             sections.splice(at === -1 ? sections.length : at, 0, home);
                                         }
                                         home.keys.push(e.key);
@@ -2070,7 +2074,7 @@
                                 const kin = section.some(function (e) { return e.key === 'stock:dashboard'; }) ? ['stock:dashboard']
                                     : (opts.keepKinds ? section.map(function (e) { return e.key; }) : []);
                                 const home = um.sections.slice().reverse().find(function (s) { return s.keys.some(function (k) { return kin.indexOf(k) !== -1 && keys.indexOf(k) === -1; }); });
-                                const target = home || um.sections[um.sections.length - 1];
+                                const target = home || um.sections.slice().reverse().find(function (s) { return !s.level; }) || um.sections[um.sections.length - 1];
                                 target.keys.push.apply(target.keys, keys);
                             });
                             split.place();
@@ -2081,6 +2085,55 @@
                                 ed.menu.items[key] = { Title: '', Icon: '', ImageUrl: '', TintImage: false, Hidden: false, Url: '', NewTab: false, AdminOnly: false };
                             }
                             return ed.menu.items[key];
+                        },
+                        // Sections inside others are kept as a flat list with levels.
+                        // No level may skip one.
+                        fixLevels: function () {
+                            ed.menu.sections.forEach(function (s, i, all) {
+                                s.level = i ? Math.max(0, Math.min(s.level || 0, all[i - 1].level + 1, ed.deepest)) : 0;
+                            });
+                        },
+                        deepest: 2,
+                        // Where the section at i ends, with all that is inside it
+                        endOf: function (i) {
+                            const all = ed.menu.sections;
+                            let end = i + 1;
+                            while (all[end] && all[end].level > all[i].level) { end++; }
+                            return end;
+                        },
+                        // The section it is inside of, and the ones next to it there
+                        parentOf: function (i) {
+                            const all = ed.menu.sections;
+                            let at = i - 1;
+                            while (at >= 0 && all[at].level >= all[i].level) { at--; }
+                            return at;
+                        },
+                        previousOf: function (i) {
+                            const all = ed.menu.sections;
+                            let at = i - 1;
+                            while (at >= 0 && all[at].level > all[i].level) { at--; }
+                            return at >= 0 && all[at].level === all[i].level ? at : -1;
+                        },
+                        nextOf: function (i) {
+                            const all = ed.menu.sections;
+                            const at = ed.endOf(i);
+                            return all[at] && all[at].level === all[i].level ? at : -1;
+                        },
+                        // Moves a section and all that is inside it to before the
+                        // section that is at "to" now, "by" levels deeper
+                        moveSection: function (i, to, by) {
+                            const all = ed.menu.sections;
+                            const block = all.splice(i, ed.endOf(i) - i);
+                            block.forEach(function (s) { s.level += by; });
+                            all.splice.apply(all, [to > i ? to - block.length : to, 0].concat(block));
+                            ed.render();
+                        },
+                        canNest: function (i) {
+                            const all = ed.menu.sections;
+                            return ed.previousOf(i) !== -1 && all.slice(i, ed.endOf(i)).every(function (s) { return s.level < ed.deepest; });
+                        },
+                        sectionName: function (i) {
+                            return '"' + ((ed.menu.sections[i].title || '').trim() || 'Section ' + (i + 1)) + '"';
                         },
                         // Moves a key one step within its section (or to the next /
                         // previous section at the ends)
@@ -2114,12 +2167,17 @@
                             const root = document.querySelector(opts.root);
                             root.innerHTML = '';
                             root.classList.toggle('isDisabled', !document.querySelector(opts.enabled).checked);
+                            ed.fixLevels();
+                            const cards = [];
                             um.sections.forEach(function (section, si) {
                                 const card = document.createElement('div');
                                 card.className = 'customTabCard';
                                 const head = document.createElement('div');
                                 head.className = 'customTabCardHeader';
                                 const mark = ed.markOf(section);
+                                if (section.level) {
+                                    card.classList.add('customTabInside');
+                                }
                                 if (mark) {
                                     Object.assign(section, { title: mark.title || mark.section, fold: true, foldStart: !!mark.folded, nested: !!mark.nested, Icon: mark.icon || '', ImageUrl: '', TintImage: false });
                                 }
@@ -2175,14 +2233,20 @@
                                 title.style.width = 'auto';
                                 actions.append(
                                     fold,
-                                    CustomTabsConfig.umButton('\u2191', 'Move section up', function () { um.sections.splice(si, 1); um.sections.splice(si - 1, 0, section); ed.render(); }, si === 0),
-                                    CustomTabsConfig.umButton('\u2193', 'Move section down', function () { um.sections.splice(si, 1); um.sections.splice(si + 1, 0, section); ed.render(); }, si === um.sections.length - 1),
+                                    CustomTabsConfig.umButton('\u2190', section.level ? 'Take this section out of ' + ed.sectionName(ed.parentOf(si)) : 'This section is not inside another one',
+                                        function () { ed.moveSection(si, ed.endOf(ed.parentOf(si)), -1); }, !section.level),
+                                    CustomTabsConfig.umButton('\u2192', ed.canNest(si) ? 'Put this section inside ' + ed.sectionName(ed.previousOf(si)) : 'This section can\'t go further inside another one',
+                                        function () { ed.moveSection(si, si, 1); }, !ed.canNest(si)),
+                                    CustomTabsConfig.umButton('\u2191', 'Move section up', function () { ed.moveSection(si, ed.previousOf(si), 0); }, ed.previousOf(si) === -1),
+                                    CustomTabsConfig.umButton('\u2193', 'Move section down', function () { ed.moveSection(si, ed.endOf(ed.nextOf(si)), 0); }, ed.nextOf(si) === -1),
                                     CustomTabsConfig.umButton('\u2715', 'Remove section', function () {
                                         // its entries move to the section before (or after)
                                         const rest = um.sections[si - 1] || um.sections[si + 1];
                                         section.keys.forEach(function (k) {
                                             if (rest) { rest.keys.push(k); } else { delete um.items[k]; }
                                         });
+                                        // and the sections inside it come out
+                                        um.sections.slice(si + 1, ed.endOf(si)).forEach(function (s) { s.level--; });
                                         um.sections.splice(si, 1);
                                         ed.render();
                                     }));
@@ -2207,7 +2271,9 @@
                                     list.appendChild(empty);
                                 }
                                 card.appendChild(list);
-                                root.appendChild(card);
+                                // inside the card of the section it is in
+                                cards[si] = card;
+                                (section.level ? cards[ed.parentOf(si)] : root).appendChild(card);
                             });
                         },
                         row: function (key, section, i) {
@@ -2360,7 +2426,7 @@
                             return {
                                 Enabled: document.querySelector(opts.enabled).checked,
                                 RemoveDuplicates: document.querySelector(opts.dedupe).checked,
-                                Sections: um.sections.map(function (s) { return { Id: s.id, Title: (s.title || '').trim(), Collapsible: !!s.fold, StartCollapsed: !!(s.fold && s.foldStart), Nested: !!s.nested,
+                                Sections: um.sections.map(function (s) { return { Id: s.id, Title: (s.title || '').trim(), Collapsible: !!s.fold, StartCollapsed: !!(s.fold && s.foldStart), Nested: !!s.nested, Level: s.level || 0,
                                     Icon: (s.Icon || '').trim(), ImageUrl: (s.ImageUrl || '').trim(), TintImage: !!s.TintImage, Keys: s.keys.slice() }; }),
                                 Items: Object.keys(um.items).filter(function (k) { return used[k]; }).map(function (k) {
                                     const o = um.items[k];

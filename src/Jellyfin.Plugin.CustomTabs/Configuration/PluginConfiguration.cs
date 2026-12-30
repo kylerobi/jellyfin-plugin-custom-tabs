@@ -173,6 +173,10 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
         // with its own entries nested under it. It always folds.
         public bool Nested { get; set; }
 
+        // Above 0, the section sits inside the nearest one before it with a
+        // lower level, below that section's own entries, and folds with it
+        public int Level { get; set; }
+
         public string Icon { get; set; } = string.Empty;
 
         public string ImageUrl { get; set; } = string.Empty;

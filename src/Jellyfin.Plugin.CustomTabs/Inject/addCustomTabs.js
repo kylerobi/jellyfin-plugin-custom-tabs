@@ -2212,6 +2212,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     Collapsible: !!get(s, 'Collapsible'),
                     StartCollapsed: !!get(s, 'StartCollapsed'),
                     Nested: !!get(s, 'Nested') && !!String(get(s, 'Title') || '').trim(),
+                    Level: Math.max(0, parseInt(get(s, 'Level'), 10) || 0),
                     Icon: String(get(s, 'Icon') || '').trim(),
                     ImageUrl: String(get(s, 'ImageUrl') || '').trim(),
                     TintImage: !!get(s, 'TintImage'),
@@ -2241,6 +2242,50 @@ if (typeof window.customTabsPlugin == 'undefined') {
         // apart, nor what follows it without a heading of its own
         joinsPrevious: function(section, previous) {
             return section.Nested || (previous.Nested && !section.Title);
+        },
+
+        // Which sections of the layout are drawn, and inside which others
+        // (part.parent). An empty one stays for what is inside it if it has a
+        // name; otherwise those take its place. part.indent is how far its
+        // heading or entry is set in, part.inner how far its entries are.
+        nestParts: function(layout, hasEntries) {
+            const open = [];
+            layout.forEach((part) => {
+                while (open.length && (open[open.length - 1].section.Level || 0) >= (part.section.Level || 0)) {
+                    open.pop();
+                }
+                part.parent = open[open.length - 1] || null;
+                open.push(part);
+            });
+            layout.slice().reverse().forEach((part) => {
+                part.shown = hasEntries(part) || (!!part.around && !!part.section.Title.trim());
+                if (part.parent && (part.shown || part.around)) {
+                    part.parent.around = true;
+                }
+            });
+            return layout.filter((part) => {
+                while (part.parent && !part.parent.shown) {
+                    part.parent = part.parent.parent;
+                }
+                const up = part.parent;
+                part.indent = up ? up.inner + (part.section.Nested || up.section.Nested ? 0 : 1) : 0;
+                part.inner = part.indent + (part.section.Nested ? 1 : 0);
+                return part.shown;
+            });
+        },
+
+        // Changes nothing when nothing differs: the menus are watched
+        indentMenuPart: function(el, indent) {
+            const now = el.classList.contains('customTabsIndent') ? el.style.getPropertyValue('--ct-indent') : '0';
+            if (now === String(indent)) {
+                return;
+            }
+            el.classList.toggle('customTabsIndent', indent > 0);
+            if (indent > 0) {
+                el.style.setProperty('--ct-indent', String(indent));
+            } else {
+                el.style.removeProperty('--ct-indent');
+            }
         },
 
         foldChoices: null,
@@ -2374,7 +2419,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             if (!settings.Enabled) {
                 entries.forEach((el) => {
                     this.foldMenuEntry(el, false, false);
-                    this.nestMenuEntry(el, false);
+                    this.indentMenuPart(el, 0);
                 });
                 return;
             }
@@ -2393,8 +2438,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
 
             // Sections
-            const sections = (settings.Sections || []).filter((s) => s.Keys && s.Keys.length);
-            if (!sections.length) {
+            const sections = settings.Sections || [];
+            if (!sections.some((s) => s.Keys.length)) {
                 return;
             }
             const byKey = {};
@@ -2419,6 +2464,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // Entries no section lists go at the end of the last section
             // (administrator-only ones go at the end of the section that holds
             // the Dashboard link instead)
+            const filled = layout.filter((part) => part.section.Keys.length).reverse();
+            const last = filled.find((part) => !part.section.Level) || filled[0];
             const loose = entries.filter((el) => !used.has(el) && isShown(el));
             const adminKeys = this.adminMenuKeys();
             const adminPart = layout.find((part) => part.section.Keys.some((k) => k === 'stock:dashboard' || adminKeys.indexOf(k) !== -1));
@@ -2429,24 +2476,27 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     || /\/(dashboard|metadata)(\?|$)|configurationpage/i.test(href)
                     // KefinTweaks' own settings, which only administrators get
                     || /KefinTweaksConfiguration/.test(el.getAttribute('data-kefin-custom-user-menu-link') || '');
-                (admin && adminPart ? adminPart : layout[layout.length - 1]).els.push(el);
+                (admin && adminPart ? adminPart : last).els.push(el);
                 used.add(el);
             });
 
             const desired = [];
             const folded = new Set();
-            const nested = new Set();
+            const indents = new Map();
             const template = entries.find((el) => el.tagName === 'A' && el.querySelector('.MuiListItemIcon-root') && el.querySelector('.MuiListItemText-root'));
             let drawn = 0;
             let previous = null;
-            layout.forEach((part) => {
-                const visible = part.els.filter(isShown);
-                if (!visible.length) {
-                    return;
-                }
+            const drawnParts = this.nestParts(layout, (part) => part.els.some(isShown));
+            // hidden entries of sections that aren't drawn stay in the menu
+            drawnParts.forEach((part) => {
                 const asEntry = part.section.Nested && !!template;
-                if (drawn > 0 && !this.joinsPrevious(part.section, previous)) {
-                    desired.push(this.menuPart(list, 'div' + drawn, 'divider'));
+                const away = !!part.parent && part.parent.folded;
+                part.folded = away;
+                if (!part.parent) {
+                    if (previous && !this.joinsPrevious(part.section, previous)) {
+                        desired.push(this.menuPart(list, 'div' + drawn, 'divider'));
+                    }
+                    previous = part.section;
                 }
                 if (part.section.Title) {
                     const heading = asEntry ? this.menuNestEntry('nest' + drawn, part.section, template)
@@ -2454,21 +2504,23 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     const foldKey = this.foldKey('user', part.section);
                     const isFolded = !!foldKey && this.isFolded(foldKey, part.section);
                     this.setMenuHeading(heading, part.section.Title, foldKey, isFolded);
-                    if (isFolded) {
-                        part.els.forEach((el) => folded.add(el));
-                    }
-                    if (asEntry) {
-                        part.els.forEach((el) => nested.add(el));
-                    }
+                    this.foldMenuEntry(heading, away, away);
+                    this.indentMenuPart(heading, part.indent);
+                    part.folded = away || isFolded;
                     desired.push(heading);
                 }
+                part.els.forEach((el) => {
+                    indents.set(el, part.inner);
+                    if (part.folded) {
+                        folded.add(el);
+                    }
+                });
                 desired.push(...part.els);
-                previous = part.section;
                 drawn++;
             });
             entries.forEach((el) => {
                 this.foldMenuEntry(el, folded.has(el), folded.has(el) || !isShown(el));
-                this.nestMenuEntry(el, nested.has(el));
+                this.indentMenuPart(el, indents.get(el) || 0);
             });
             // Whatever is left (hidden entries, Jellyfin's own dividers)
             children.forEach((el) => {
@@ -2578,12 +2630,6 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 this.menuParts[id] = part;
             }
             return part;
-        },
-
-        nestMenuEntry: function(el, nested) {
-            if (el.classList.contains('customTabsMenuNested') !== nested) {
-                el.classList.toggle('customTabsMenuNested', nested);
-            }
         },
 
         // The heading of a section, which folds it when foldKey is given
@@ -2719,7 +2765,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                         return;
                     }
                     el = template.cloneNode(true);
-                    el.classList.remove('Mui-focusVisible', 'Mui-selected', 'customTabsSettingsLink', 'customTabsMenuHidden', 'customTabsMenuDup', 'customTabsMenuNested');
+                    el.classList.remove('Mui-focusVisible', 'Mui-selected', 'customTabsSettingsLink', 'customTabsMenuHidden', 'customTabsMenuDup');
+                    this.indentMenuPart(el, 0);
                     this.foldMenuEntry(el, false, false);
                     ['id', 'data-ct-menu-key', 'data-ct-menu-label'].forEach((a) => el.removeAttribute(a));
                     el.dataset.ctCustomId = id.replace(/[^a-z0-9]/g, '');
@@ -3060,7 +3107,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // of their kind, otherwise at the end of the last section that
             // isn't for administrators
             const has = (part, group) => part.entries.some((e) => e.source && e.source.group === group && !e.source.section);
-            const last = layout.slice().reverse().find((part) => !has(part, 'admin') && !has(part, 'account')) || layout[layout.length - 1];
+            const ends = layout.filter((part) => !part.section.Level).reverse();
+            const last = ends.find((part) => !has(part, 'admin') && !has(part, 'account')) || ends[0] || layout[layout.length - 1];
             const homes = {};
             Object.keys(byKey).filter((key) => !done.has(key)).forEach((key) => byKey[key].forEach((source) => {
                 if (source.section) {
@@ -3076,7 +3124,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             layout.forEach((part) => {
                 part.entries = part.entries.filter((e) => !(e.item && e.item.Hidden));
             });
-            return layout.filter((part) => part.entries.length);
+            return this.nestParts(layout, (part) => part.entries.length > 0);
         },
 
         // A section with only the links another plugin asked to have together
@@ -3116,7 +3164,11 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 entries: []
             };
             const main = source.nested ? layout.findIndex((p) => p.entries.some((e) => e.source && e.source.group === 'main' && !e.source.server)) : -1;
-            const at = main !== -1 ? main + 1 : layout.findIndex((p) => p.entries.some((e) => e.source && /^(admin|account)$/.test(e.source.group)));
+            let at = main !== -1 ? main + 1 : layout.findIndex((p) => p.entries.some((e) => e.source && /^(admin|account)$/.test(e.source.group)));
+            // never between a section and the ones inside it
+            while (at > 0 && layout[at] && layout[at].section.Level) {
+                at += main !== -1 ? 1 : -1;
+            }
             layout.splice(at === -1 ? layout.length : at, 0, part);
             return part;
         },
@@ -3138,9 +3190,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
             state.rows = [];
             const parts = [];
-            layout.forEach((part, n) => {
-                const joined = n > 0 && this.joinsPrevious(part.section, layout[n - 1].section);
-                if (n > 0 && !joined && (!state.classic || !part.section.Title)) {
+            let previous = null;
+            layout.forEach((part) => {
+                const joined = !!previous && !part.parent && this.joinsPrevious(part.section, previous);
+                if (previous && !part.parent && !joined && (!state.classic || !part.section.Title)) {
                     const line = document.createElement('div');
                     line.className = divider ? divider.className.replace(/\bcustomTabs\S+/g, '') : '';
                     line.classList.add('customTabsLeftDivider');
@@ -3149,7 +3202,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 }
                 const group = document.createElement(state.classic ? 'div' : 'ul');
                 group.className = state.classic ? '' : 'MuiList-root MuiList-padding ' + (list ? Array.from(list.classList).filter((c) => /^css-/.test(c)).join(' ') : '');
-                if (joined && !state.classic) {
+                if (part.parent && !state.classic) {
+                    group.style.paddingBlock = '0';
+                } else if (joined && !state.classic) {
                     parts[parts.length - 1].style.paddingBottom = '0';
                     group.style.paddingTop = '0';
                 }
@@ -3173,12 +3228,26 @@ if (typeof window.customTabsPlugin == 'undefined') {
                         group.style.paddingTop = '0';
                     }
                 }
+                if (group.firstElementChild) {
+                    this.indentMenuPart(group.firstElementChild, part.indent);
+                }
                 part.entries.forEach((entry) => {
                     const row = this.leftMenuRow(state, entry, template);
                     if (row) {
+                        this.indentMenuPart(row, part.inner);
                         group.appendChild(row);
                     }
                 });
+                part.group = group;
+                if (part.parent) {
+                    // inside the other one, so it folds with it
+                    const box = document.createElement(state.classic ? 'div' : 'li');
+                    box.className = 'customTabsInside';
+                    box.appendChild(group);
+                    part.parent.group.appendChild(box);
+                    return;
+                }
+                previous = part.section;
                 parts.push(group);
             });
             const top = state.paper.scrollTop;
@@ -3787,11 +3856,13 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + 'li.customTabsMenuHeading.customTabsMenuNest:is(:hover,:focus-visible){background-color:rgba(128,128,128,.16);}'
                 + '.customTabsMenuNest .material-icons.customTabsMenuIcon{font-size:1.5rem;width:1em;height:1em;line-height:1;overflow:hidden;}'
                 + '.customTabsMenuNest .customTabImage{width:24px;height:24px;}'
-                + '.customTabsMenuNested:not(#customTabs){padding-inline-start:32px;}'
+                + '.customTabsIndent.customTabsIndent:not(#customTabs,.customTabsLeftMenu *){padding-inline-start:calc(16px + 16px * var(--ct-indent)) !important;}'
                 + '.customTabsNestButton{cursor:pointer;}'
                 + '.navMenuOption.customTabsNestButton>.customTabsFoldArrow{margin-inline-start:auto;margin-inline-end:.5rem;}'
-                + '.customTabsLeftMenu .customTabsNested>li:not(.customTabsFoldHead)>.MuiListItemButton-root{padding-inline-start:32px;}'
-                + '.customTabsLeftMenu .customTabsNested>.navMenuOption:not(.customTabsFoldHead){padding-inline-start:3.9em !important;}'
+                + '.customTabsInside{list-style:none;}'
+                + '.customTabsLeftMenu .customTabsIndent>.MuiListItemButton-root,.customTabsLeftMenu li.customTabsLeftHeading.customTabsIndent{padding-inline-start:calc(16px + 16px * var(--ct-indent));}'
+                + '.customTabsLeftMenu .navMenuOption.customTabsIndent{padding-inline-start:calc(2.4em + 1.5em * var(--ct-indent)) !important;}'
+                + '.customTabsLeftMenu .sidebarHeader.customTabsIndent{margin-inline-start:calc(1.5em * var(--ct-indent));}'
                 + '.customTabsFoldClosed .customTabsFoldArrow{transform:rotate(-90deg);}'
                 // Header icons moved to the user menu stay clickable by script and
                 // sit at the header's right edge, so their popups open there.

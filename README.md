@@ -144,6 +144,7 @@ Tick **Edit the left menu with the sections below** to arrange the menu that ope
 - split it into sections, with or without a heading
 - let people fold a section by clicking its heading, and choose whether it starts open or closed. Each browser remembers what was chosen
 - show a section as one entry, with a name and icon of its own, that opens to show its entries nested below it
+- put a section inside the one above it with **→**, and take it out again with **←** (two levels deep). It shows below that section's entries and folds with it
 - move entries within a section or to another one
 - hide entries, rename them, or give them another icon or image
 - add your own links
