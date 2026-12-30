@@ -61,6 +61,7 @@ public class CustomTabsPlugin : BasePlugin<PluginConfiguration>, IHasPluginConfi
                     .Concat(config.HeaderIconOverrides.Select(icon => icon.ImageUrl))
                     .Concat(config.UserMenu.Items.Select(item => item.ImageUrl))
                     .Concat(config.LeftMenu.Items.Select(item => item.ImageUrl))
+                    .Concat(config.UserMenu.Sections.Concat(config.LeftMenu.Sections).Select(section => section.ImageUrl))
                     .Concat((config.MenuLinks ?? new List<Configuration.MenuLink>()).Select(link => link.ImageUrl)));
         }
     }

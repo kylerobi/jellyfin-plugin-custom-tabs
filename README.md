@@ -143,6 +143,7 @@ Tick **Edit the left menu with the sections below** to arrange the menu that ope
 
 - split it into sections, with or without a heading
 - let people fold a section by clicking its heading, and choose whether it starts open or closed. Each browser remembers what was chosen
+- show a section as one entry, with a name and icon of its own, that opens to show its entries nested below it
 - move entries within a section or to another one
 - hide entries, rename them, or give them another icon or image
 - add your own links
@@ -161,7 +162,7 @@ Tick **Edit the left menu with the sections below** to arrange the menu that ope
 - This applies on phones and other narrow screens, in the classic layout, and in the menu KefinTweaks adds on a computer.
 - People still only see the libraries they can open, and only administrators see administrator entries.
 - Entries that other plugins add are listed after you open the left menu once in the same browser.
-- With the [Network Pages](https://github.com/kylerobi/jellyfin-plugin-network-pages) plugin installed, its part of the left menu is set here too: on or off, the heading, and how many networks to list.
+- With the [Network Pages](https://github.com/kylerobi/jellyfin-plugin-network-pages) plugin installed, its part of the left menu is set here too: on or off, the heading, how many networks to list, and whether they are nested under one entry.
 - **Reset to default sections** starts again with sensible sections and keeps your links.
 
 ### Menu links

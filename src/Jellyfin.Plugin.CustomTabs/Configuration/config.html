@@ -123,6 +123,13 @@
                             <input type="text" inputmode="numeric" id="txtNetworksMenuCount" class="customTabDetailInput" maxlength="3" autocomplete="off" />
                             <div class="fieldDescription">From 0 to 50, besides the link to all networks.</div>
                         </div>
+                        <div class="checkboxContainer">
+                            <label class="customTabCheckboxLabel">
+                                <input type="checkbox" class="customTabCheckbox" id="chkNetworksNested" />
+                                <span>Put the networks under one entry</span>
+                            </label>
+                            <div class="fieldDescription">The menu shows one entry with the heading as its name, and people click it to open or close the list. While <b>Edit the left menu</b> is on, the choice in the networks' section above is used instead.</div>
+                        </div>
                     </div>
                     <p id="networksMenuProblem" role="alert" style="color:#ff8a80;" hidden>The networks' settings couldn't be saved. The rest was. Try again, or refresh this page.</p>
                 </div>
@@ -1775,7 +1782,7 @@
                     return false;
                 },
                 // --- Networks in the left menu -----------------------------
-                // Three settings of the Network Pages plugin. They stay in that
+                // A few settings of the Network Pages plugin. They stay in that
                 // plugin's settings, which also hold keys, so only what was
                 // changed here is written, into a copy that was just read.
                 networkPagesId: 'c22e8b9d-6165-4acf-9e3e-a814915ccba3',
@@ -1785,19 +1792,22 @@
                     return {
                         ShowInMenu: document.querySelector('#chkNetworksShowInMenu').checked,
                         MenuTitle: document.querySelector('#txtNetworksMenuTitle').value.trim(),
-                        MenuCount: /^\d+$/.test(typed) ? Math.min(50, parseInt(typed, 10)) : CustomTabsConfig.networks.MenuCount
+                        MenuCount: /^\d+$/.test(typed) ? Math.min(50, parseInt(typed, 10)) : CustomTabsConfig.networks.MenuCount,
+                        MenuNested: document.querySelector('#chkNetworksNested').checked
                     };
                 },
                 showNetworks: function (config) {
                     CustomTabsConfig.networks = {
                         ShowInMenu: config.ShowInMenu !== false,
                         MenuTitle: config.MenuTitle || '',
-                        MenuCount: typeof config.MenuCount === 'number' ? config.MenuCount : 8
+                        MenuCount: typeof config.MenuCount === 'number' ? config.MenuCount : 8,
+                        MenuNested: config.MenuNested !== false
                     };
                     const show = document.querySelector('#chkNetworksShowInMenu');
                     show.checked = CustomTabsConfig.networks.ShowInMenu;
                     document.querySelector('#txtNetworksMenuTitle').value = CustomTabsConfig.networks.MenuTitle;
                     document.querySelector('#txtNetworksMenuCount').value = CustomTabsConfig.networks.MenuCount;
+                    document.querySelector('#chkNetworksNested').checked = CustomTabsConfig.networks.MenuNested;
                     const more = document.querySelector('#networksMenuMore');
                     more.hidden = !show.checked;
                     show.onchange = function () { more.hidden = !show.checked; };
@@ -2046,6 +2056,25 @@
                     wrap.appendChild(label);
                     return wrap;
                 },
+                // Icon and image fields of an entry, or of a section shown as one
+                umLook: function (box, o, empty) {
+                    box.appendChild(CustomTabsConfig.umField('Icon (a Material icon name such as star or movie; empty ' + empty + ')',
+                        CustomTabsConfig.umInput(o.Icon, 'e.g. star', function (v) { o.Icon = v; })));
+                    const url = CustomTabsConfig.umInput(o.ImageUrl, 'Image address, or upload one', function (v) { o.ImageUrl = v; });
+                    box.appendChild(CustomTabsConfig.umField('Image (replaces the icon)', url));
+                    const file = document.createElement('input');
+                    file.type = 'file';
+                    file.accept = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/x-icon';
+                    file.addEventListener('change', function () {
+                        if (file.files && file.files[0]) {
+                            CustomTabsConfig.uploadImageFile(file.files[0]).then(function (uploaded) {
+                                if (uploaded) { o.ImageUrl = uploaded; url.value = uploaded; }
+                            });
+                        }
+                    });
+                    box.appendChild(CustomTabsConfig.umField('Upload an image', file));
+                    box.appendChild(CustomTabsConfig.umCheck('Match the theme colour (needs a transparent image)', o.TintImage, function (v) { o.TintImage = v; }));
+                },
                 createMenuEditor: function (opts) {
                     const ed = {
                         menu: { enabled: false, dedupe: true, sections: [], items: {}, expanded: [] },
@@ -2053,7 +2082,8 @@
                             const get = function (o, n) { return o ? (o[n] !== undefined ? o[n] : o[n.charAt(0).toLowerCase() + n.slice(1)]) : undefined; };
                             const um = { enabled: !!get(saved, 'Enabled'), dedupe: get(saved, 'RemoveDuplicates') !== false, sections: [], items: {}, expanded: [] };
                             (get(saved, 'Sections') || []).forEach(function (s) {
-                                um.sections.push({ id: get(s, 'Id') || CustomTabsConfig.newId(), title: get(s, 'Title') || '', fold: !!get(s, 'Collapsible'), foldStart: !!get(s, 'StartCollapsed'), keys: (get(s, 'Keys') || []).map(function (k) { return String(k).toLowerCase(); }) });
+                                um.sections.push({ id: get(s, 'Id') || CustomTabsConfig.newId(), title: get(s, 'Title') || '', fold: !!get(s, 'Collapsible') || !!get(s, 'Nested'), foldStart: !!get(s, 'StartCollapsed'), nested: !!get(s, 'Nested'),
+                                    Icon: get(s, 'Icon') || '', ImageUrl: get(s, 'ImageUrl') || '', TintImage: !!get(s, 'TintImage'), keys: (get(s, 'Keys') || []).map(function (k) { return String(k).toLowerCase(); }) });
                             });
                             (get(saved, 'Items') || []).forEach(function (i) {
                                 const key = String(get(i, 'Key') || '').toLowerCase();
@@ -2110,8 +2140,10 @@
                                             return marked.some(function (m) { return m.section === e.section && s.keys.indexOf(m.key) !== -1; });
                                         }) || sections.find(function (s) { return (s.title || '').trim().toLowerCase() === e.section.toLowerCase(); });
                                         if (!home) {
-                                            home = { id: CustomTabsConfig.newId(), title: e.section, fold: true, foldStart: false, keys: [] };
-                                            const at = sections.findIndex(function (s) { return s.keys.some(function (k) { return /^stock:(dashboard|metadata manager|settings|sign out)$/.test(k); }); });
+                                            home = { id: CustomTabsConfig.newId(), title: e.section, fold: true, foldStart: !!e.folded, nested: !!e.nested, Icon: e.icon || '', keys: [] };
+                                            // one that is an entry itself goes below Home
+                                            const main = e.nested ? sections.findIndex(function (s) { return s.keys.indexOf('stock:home') !== -1; }) : -1;
+                                            const at = main !== -1 ? main + 1 : sections.findIndex(function (s) { return s.keys.some(function (k) { return /^stock:(dashboard|metadata manager|settings|sign out)$/.test(k); }); });
                                             sections.splice(at === -1 ? sections.length : at, 0, home);
                                         }
                                         home.keys.push(e.key);
@@ -2197,22 +2229,37 @@
                                 fold.style.width = 'auto';
                                 fold.style.minWidth = '0';
                                 fold.setAttribute('aria-label', 'Folding of section ' + (si + 1));
-                                [['', 'Always open'], ['open', 'Can be folded, starts open'], ['closed', 'Can be folded, starts closed']].forEach(function (o) {
+                                [['', 'Always open'], ['open', 'Can be folded, starts open'], ['closed', 'Can be folded, starts closed'],
+                                    ['nest', 'One entry that opens, starts open'], ['nestclosed', 'One entry that opens, starts closed']].forEach(function (o) {
                                     const opt = document.createElement('option');
                                     opt.value = o[0];
                                     opt.textContent = o[1];
                                     fold.appendChild(opt);
                                 });
-                                fold.value = section.fold ? (section.foldStart ? 'closed' : 'open') : '';
+                                fold.value = section.nested ? (section.foldStart ? 'nestclosed' : 'nest') : section.fold ? (section.foldStart ? 'closed' : 'open') : '';
                                 fold.addEventListener('change', function () {
                                     section.fold = fold.value !== '';
-                                    section.foldStart = fold.value === 'closed';
+                                    section.nested = /^nest/.test(fold.value);
+                                    section.foldStart = /closed$/.test(fold.value);
                                     showFoldHint();
                                 });
                                 const foldHint = document.createElement('div');
                                 foldHint.style.cssText = 'margin:.5em 0;opacity:.8;';
-                                foldHint.textContent = 'Give this section a heading. People fold it by clicking the heading.';
-                                const showFoldHint = function () { foldHint.style.display = section.fold && !(section.title || '').trim() ? '' : 'none'; };
+                                const look = document.createElement('details');
+                                look.style.margin = '.5em 0';
+                                const lookTitle = document.createElement('summary');
+                                lookTitle.textContent = 'Icon of this entry';
+                                lookTitle.style.cursor = 'pointer';
+                                const lookBox = document.createElement('div');
+                                lookBox.style.marginTop = '.8em';
+                                CustomTabsConfig.umLook(lookBox, section, 'shows a folder');
+                                look.append(lookTitle, lookBox);
+                                const showFoldHint = function () {
+                                    foldHint.textContent = section.nested ? 'Give this section a heading. It becomes the name of the entry.'
+                                        : 'Give this section a heading. People fold it by clicking the heading.';
+                                    foldHint.style.display = section.fold && !(section.title || '').trim() ? '' : 'none';
+                                    look.style.display = section.nested ? '' : 'none';
+                                };
                                 showFoldHint();
                                 const actions = document.createElement('div');
                                 actions.style.cssText = 'display:flex;gap:.4em;align-items:center;';
@@ -2232,7 +2279,7 @@
                                         ed.render();
                                     }));
                                 head.append(title, actions);
-                                card.append(head, foldHint);
+                                card.append(head, foldHint, look);
 
                                 const list = document.createElement('ol');
                                 list.className = 'customTabOrderList';
@@ -2320,22 +2367,7 @@
                                 box.appendChild(CustomTabsConfig.umCheck('Open in a new tab', o.NewTab, function (v) { o.NewTab = v; }));
                                 box.appendChild(CustomTabsConfig.umCheck('Only show to administrators', o.AdminOnly, function (v) { o.AdminOnly = v; }));
                             }
-                            box.appendChild(CustomTabsConfig.umField('Icon (a Material icon name such as star or movie; empty keeps the original)',
-                                CustomTabsConfig.umInput(o.Icon, 'e.g. star', function (v) { o.Icon = v; })));
-                            const url = CustomTabsConfig.umInput(o.ImageUrl, 'Image address, or upload one', function (v) { o.ImageUrl = v; });
-                            box.appendChild(CustomTabsConfig.umField('Image (replaces the icon)', url));
-                            const file = document.createElement('input');
-                            file.type = 'file';
-                            file.accept = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/x-icon';
-                            file.addEventListener('change', function () {
-                                if (file.files && file.files[0]) {
-                                    CustomTabsConfig.uploadImageFile(file.files[0]).then(function (uploaded) {
-                                        if (uploaded) { o.ImageUrl = uploaded; url.value = uploaded; }
-                                    });
-                                }
-                            });
-                            box.appendChild(CustomTabsConfig.umField('Upload an image', file));
-                            box.appendChild(CustomTabsConfig.umCheck('Match the theme colour (needs a transparent image)', o.TintImage, function (v) { o.TintImage = v; }));
+                            CustomTabsConfig.umLook(box, o, 'keeps the original');
                             if (custom) {
                                 box.appendChild(CustomTabsConfig.umButton('Delete link', 'Delete this link', function () {
                                     const um = ed.menu;
@@ -2418,7 +2450,8 @@
                             return {
                                 Enabled: document.querySelector(opts.enabled).checked,
                                 RemoveDuplicates: document.querySelector(opts.dedupe).checked,
-                                Sections: um.sections.map(function (s) { return { Id: s.id, Title: (s.title || '').trim(), Collapsible: !!s.fold, StartCollapsed: !!(s.fold && s.foldStart), Keys: s.keys.slice() }; }),
+                                Sections: um.sections.map(function (s) { return { Id: s.id, Title: (s.title || '').trim(), Collapsible: !!s.fold, StartCollapsed: !!(s.fold && s.foldStart), Nested: !!s.nested,
+                                    Icon: (s.Icon || '').trim(), ImageUrl: (s.ImageUrl || '').trim(), TintImage: !!s.TintImage, Keys: s.keys.slice() }; }),
                                 Items: Object.keys(um.items).filter(function (k) { return used[k]; }).map(function (k) {
                                     const o = um.items[k];
                                     return { Key: k, Title: (o.Title || '').trim(), Icon: (o.Icon || '').trim(), ImageUrl: (o.ImageUrl || '').trim(), TintImage: !!o.TintImage,

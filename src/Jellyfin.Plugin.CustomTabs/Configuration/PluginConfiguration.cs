@@ -171,6 +171,16 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
 
         public bool StartCollapsed { get; set; }
 
+        // Show the section as one entry (Title and the icon or image below)
+        // with its own entries nested under it. It always folds.
+        public bool Nested { get; set; }
+
+        public string Icon { get; set; } = string.Empty;
+
+        public string ImageUrl { get; set; } = string.Empty;
+
+        public bool TintImage { get; set; }
+
         // Entry keys in order: "stock:<name>" for an entry the menu already
         // has (matched on its original name) and "custom:<Id>" for our own
         public string[] Keys { get; set; } = Array.Empty<string>();
