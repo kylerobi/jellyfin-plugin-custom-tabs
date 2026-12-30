@@ -2996,11 +2996,13 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 const titled = section && link.closest('[data-menu-title]');
                 const title = (titled && titled.getAttribute('data-menu-title').replace(/\s+/g, ' ').trim().slice(0, 60)) || section;
                 const nested = !!section && !!link.closest('[data-menu-nested]');
+                const insideFrom = section && link.closest('[data-menu-inside]');
+                const inside = insideFrom ? insideFrom.getAttribute('data-menu-inside').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
                 const iconFrom = nested && link.closest('[data-menu-icon]');
                 const icon = iconFrom && /^[a-z0-9_]{1,64}$/.test(iconFrom.getAttribute('data-menu-icon')) ? iconFrom.getAttribute('data-menu-icon') : '';
                 return label && {
                     link: link, key: 'stock:' + label.toLowerCase(), label: label,
-                    group: section ? 'links' : this.leftMenuGroup(link, label), section: section, title: title, nested: nested, icon: icon,
+                    group: section ? 'links' : this.leftMenuGroup(link, label), section: section, title: title, nested: nested, icon: icon, inside: inside,
                     folded: nested && !!link.closest('[data-menu-folded]')
                 };
             }).filter((source) => {
@@ -3157,7 +3159,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
         // Where links go that ask for a section of their own: with the others
         // that asked for it, in a section with that heading, or in a new one
         // in front of the account and administrator entries. A nested one is an
-        // entry itself, and goes below Home and Favorites.
+        // entry itself, and goes below Home and Favorites. One that asks to be
+        // inside another section (data-menu-inside) starts there. "Libraries"
+        // is the section with the libraries, whatever its name is.
         markedLeftSection: function(layout, source) {
             const title = source.title;
             const found = layout.find((part) => part.entries.some((e) => e.source && e.source.section === source.section))
@@ -3169,6 +3173,25 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 section: { Id: 'added ' + source.section.toLowerCase(), Title: title, Collapsible: true, StartCollapsed: !!source.folded, Nested: source.nested, Icon: source.icon, ImageUrl: '', Keys: [] },
                 entries: []
             };
+            if (source.inside) {
+                const libraries = (p) => p.entries.filter((e) => e.source && e.source.group === 'libraries' && !e.source.section).length;
+                const most = Math.max(0, ...layout.map(libraries));
+                let into = layout.findIndex((p) => p.section.Title.trim().toLowerCase() === source.inside.toLowerCase());
+                if (into === -1 && most && source.inside.toLowerCase() === 'libraries') {
+                    into = layout.findIndex((p) => libraries(p) === most);
+                }
+                if (into !== -1) {
+                    // after the sections that are already in there
+                    const level = layout[into].section.Level || 0;
+                    let end = into + 1;
+                    while (layout[end] && (layout[end].section.Level || 0) > level) {
+                        end++;
+                    }
+                    part.section.Level = Math.min(level + 1, 2);
+                    layout.splice(end, 0, part);
+                    return part;
+                }
+            }
             const main = source.nested ? layout.findIndex((p) => p.entries.some((e) => e.source && e.source.group === 'main' && !e.source.server)) : -1;
             let at = main !== -1 ? main + 1 : layout.findIndex((p) => p.entries.some((e) => e.source && /^(admin|account)$/.test(e.source.group)));
             // never between a section and the ones inside it
@@ -3468,7 +3491,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                         sections[groups.indexOf(s.group)].push(known[s.key]);
                     }
                     if (s.section) {
-                        Object.assign(known[s.key], { section: s.section, title: s.title !== s.section ? s.title : undefined, nested: s.nested || undefined, icon: s.icon || undefined, folded: s.folded || undefined });
+                        Object.assign(known[s.key], { section: s.section, title: s.title !== s.section ? s.title : undefined, nested: s.nested || undefined, icon: s.icon || undefined, inside: s.inside || undefined, folded: s.folded || undefined });
                     }
                 });
                 // A plugin that lists fewer of its links than before

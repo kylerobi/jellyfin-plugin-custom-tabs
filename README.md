@@ -170,7 +170,7 @@ Tick **Edit the left menu with the sections below** to arrange the menu that ope
 - This applies on phones and other narrow screens, in the classic layout, and in the menu KefinTweaks adds on a computer.
 - People still only see the libraries they can open, and only administrators see administrator entries.
 - Entries that other plugins add are listed after you open the left menu once in the same browser.
-- With the [Network Pages](https://github.com/kylerobi/jellyfin-plugin-network-pages) plugin installed, its networks are a section here like any other: move it, and put its entries in the order you like. Its name, icon and how many networks it lists are set in Network Pages.
+- With the [Network Pages](https://github.com/kylerobi/jellyfin-plugin-network-pages) plugin installed, its networks are a section here like any other. It starts inside **Libraries**, unless you already saved your left menu with it somewhere else. Move it, and put its entries in the order you like. Its name, icon and how many networks it lists are set in Network Pages.
 - **Reset to default sections** starts again with sensible sections and keeps your links.
 
 ### Menu links

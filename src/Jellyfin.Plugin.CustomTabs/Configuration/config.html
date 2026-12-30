@@ -2014,6 +2014,16 @@
                                 keys: marked.map(function (e) { return e.key; }),
                                 place: function () {
                                     const sections = ed.menu.sections;
+                                    // Where a new section goes that asks to be inside another one.
+                                    // Same rule as markedLeftSection in addCustomTabs.js.
+                                    const into = function (name) {
+                                        const at = sections.findIndex(function (s) { return (s.title || '').trim().toLowerCase() === name.toLowerCase(); });
+                                        if (at !== -1 || name.toLowerCase() !== 'libraries') { return at; }
+                                        const own = (seen[2] || []).filter(function (e) { return !e.section; }).map(function (e) { return e.key; });
+                                        const count = function (s) { return s.keys.filter(function (k) { return own.indexOf(k) !== -1; }).length; };
+                                        const most = Math.max.apply(null, [0].concat(sections.map(count)));
+                                        return most ? sections.findIndex(function (s) { return count(s) === most; }) : -1;
+                                    };
                                     marked.forEach(function (e) {
                                         if (sections.some(function (s) { return s.keys.indexOf(e.key) !== -1; })) { return; }
                                         let home = sections.find(function (s) {
@@ -2021,6 +2031,16 @@
                                         }) || sections.find(function (s) { return [e.section, e.title || e.section].some(function (n) { return (s.title || '').trim().toLowerCase() === n.toLowerCase(); }); });
                                         if (!home) {
                                             home = { id: CustomTabsConfig.newId(), title: e.title || e.section, fold: true, foldStart: !!e.folded, nested: !!e.nested, Icon: e.icon || '', keys: [] };
+                                            const inner = e.inside ? into(e.inside) : -1;
+                                            if (inner !== -1) {
+                                                home.level = Math.min((sections[inner].level || 0) + 1, ed.deepest);
+                                                // after the sections that are already in there
+                                                let end = inner + 1;
+                                                while (sections[end] && (sections[end].level || 0) > (sections[inner].level || 0)) { end++; }
+                                                sections.splice(end, 0, home);
+                                                home.keys.push(e.key);
+                                                return;
+                                            }
                                             // one that is an entry itself goes below Home
                                             // (never between a section and the ones inside it)
                                             const main = e.nested ? sections.findIndex(function (s) { return s.keys.indexOf('stock:home') !== -1; }) : -1;
