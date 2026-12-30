@@ -2055,6 +2055,8 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 Sections: arr(get(raw, 'Sections')).map((s) => ({
                     Id: String(get(s, 'Id') || ''),
                     Title: String(get(s, 'Title') || ''),
+                    Collapsible: !!get(s, 'Collapsible'),
+                    StartCollapsed: !!get(s, 'StartCollapsed'),
                     Keys: arr(get(s, 'Keys')).map(lower)
                 })),
                 Items: arr(get(raw, 'Items')).map((i) => ({
@@ -2069,6 +2071,51 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     AdminOnly: !!get(i, 'AdminOnly')
                 })).filter((i) => i.Key)
             };
+        },
+
+        // Sections people can fold away by their heading. What someone chose is
+        // kept in their browser, under the menu and the section's id.
+        foldKey: function(menu, section) {
+            return section.Collapsible && section.Title.trim() ? menu + ':' + (section.Id || section.Title) : '';
+        },
+
+        foldChoices: null,
+
+        readFoldChoices: function() {
+            if (!this.foldChoices) {
+                try {
+                    this.foldChoices = JSON.parse(window.localStorage.getItem('customTabs.folded') || 'null');
+                } catch (e) {
+                    this.foldChoices = null;
+                }
+                if (!this.foldChoices || typeof this.foldChoices !== 'object' || Array.isArray(this.foldChoices)) {
+                    this.foldChoices = {};
+                }
+            }
+            return this.foldChoices;
+        },
+
+        isFolded: function(key, section) {
+            const choice = this.readFoldChoices()[key];
+            return typeof choice === 'boolean' ? choice : section.StartCollapsed;
+        },
+
+        setFolded: function(key, folded) {
+            this.foldChoices = null; // another tab may have changed it
+            const choices = this.readFoldChoices();
+            choices[key] = folded;
+            try {
+                window.localStorage.setItem('customTabs.folded', JSON.stringify(choices));
+            } catch (e) {
+                // storage blocked: it lasts until the page is loaded again
+            }
+        },
+
+        foldArrow: function() {
+            const arrow = document.createElement('span');
+            arrow.className = 'material-icons expand_more customTabsFoldArrow';
+            arrow.setAttribute('aria-hidden', 'true');
+            return arrow;
         },
 
         menuEntryLabel: function(el) {
@@ -2160,6 +2207,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
 
             if (!settings.Enabled) {
+                entries.forEach((el) => this.foldMenuEntry(el, false, false));
                 return;
             }
 
@@ -2218,6 +2266,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             });
 
             const desired = [];
+            const folded = new Set();
             let drawn = 0;
             layout.forEach((part) => {
                 const visible = part.els.filter(isShown);
@@ -2229,14 +2278,18 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 }
                 if (part.section.Title) {
                     const heading = this.menuPart(list, 'head' + drawn, 'heading');
-                    if (heading.textContent !== part.section.Title) {
-                        heading.textContent = part.section.Title;
+                    const foldKey = this.foldKey('user', part.section);
+                    const isFolded = !!foldKey && this.isFolded(foldKey, part.section);
+                    this.setMenuHeading(heading, part.section.Title, foldKey, isFolded);
+                    if (isFolded) {
+                        part.els.forEach((el) => folded.add(el));
                     }
                     desired.push(heading);
                 }
                 desired.push(...part.els);
                 drawn++;
             });
+            entries.forEach((el) => this.foldMenuEntry(el, folded.has(el), folded.has(el) || !isShown(el)));
             // Whatever is left (hidden entries, Jellyfin's own dividers)
             children.forEach((el) => {
                 if (desired.indexOf(el) !== -1) {
@@ -2324,6 +2377,57 @@ if (typeof window.customTabsPlugin == 'undefined') {
             return part;
         },
 
+        // The heading of a section, which folds it when foldKey is given
+        setMenuHeading: function(heading, title, foldKey, folded) {
+            const sig = JSON.stringify([title, foldKey, folded]);
+            if (heading.dataset.ctSig === sig) {
+                return;
+            }
+            heading.dataset.ctSig = sig;
+            heading.textContent = title;
+            heading.classList.toggle('customTabsFoldHead', !!foldKey);
+            heading.classList.toggle('customTabsFoldClosed', folded);
+            heading.style.pointerEvents = foldKey ? 'auto' : 'none';
+            if (!foldKey) {
+                heading.setAttribute('role', 'presentation');
+                heading.removeAttribute('tabindex');
+                heading.removeAttribute('aria-expanded');
+                heading.onclick = heading.onkeydown = null;
+                return;
+            }
+            // The menu's arrow keys stop at whatever has a tabindex
+            heading.setAttribute('role', 'menuitem');
+            heading.setAttribute('tabindex', '-1');
+            heading.setAttribute('aria-expanded', String(!folded));
+            heading.appendChild(this.foldArrow());
+            heading.onclick = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                this.setFolded(foldKey, !folded);
+                this.ensureUserMenuLayout();
+            };
+            heading.onkeydown = (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    heading.onclick(e);
+                }
+            };
+        },
+
+        // The menu's arrow keys get stuck on an entry that can't be seen,
+        // unless it says that it is disabled
+        foldMenuEntry: function(el, folded, skip) {
+            if (el.classList.contains('customTabsMenuFolded') !== folded) {
+                el.classList.toggle('customTabsMenuFolded', folded);
+            }
+            if (skip && !el.hasAttribute('aria-disabled')) {
+                el.setAttribute('aria-disabled', 'true');
+                el.dataset.ctSkip = '1';
+            } else if (!skip && el.dataset.ctSkip) {
+                el.removeAttribute('aria-disabled');
+                delete el.dataset.ctSkip;
+            }
+        },
+
         // Puts back the original name or icon once it isn't changed any more
         undoMenuEntryLook: function(el, o) {
             if (el.dataset.ctMenuTitle && !(o && o.Title)) {
@@ -2403,6 +2507,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     }
                     el = template.cloneNode(true);
                     el.classList.remove('Mui-focusVisible', 'Mui-selected', 'customTabsSettingsLink', 'customTabsMenuHidden', 'customTabsMenuDup');
+                    this.foldMenuEntry(el, false, false);
                     ['id', 'data-ct-menu-key', 'data-ct-menu-label'].forEach((a) => el.removeAttribute(a));
                     el.dataset.ctCustomId = id.replace(/[^a-z0-9]/g, '');
                     el.setAttribute('tabindex', '-1');
@@ -2775,8 +2880,13 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     const heading = document.createElement(state.classic ? 'h3' : 'li');
                     heading.className = state.classic ? 'sidebarHeader'
                         : 'customTabsLeftHeading ' + (subheader ? subheader.className : 'customTabsLeftHeadingPlain');
-                    heading.textContent = part.section.Title;
-                    group.appendChild(heading);
+                    const foldKey = this.foldKey('left', part.section);
+                    if (foldKey) {
+                        this.foldLeftHeading(group, heading, part.section, foldKey);
+                    } else {
+                        heading.textContent = part.section.Title;
+                        group.appendChild(heading);
+                    }
                     if (!state.classic) {
                         group.classList.add('MuiList-subheader');
                         group.style.paddingTop = '0';
@@ -2795,6 +2905,44 @@ if (typeof window.customTabsPlugin == 'undefined') {
             if (state.paper.scrollTop !== top) {
                 state.paper.scrollTop = top;
             }
+        },
+
+        // A heading that folds its section. The same menu can be in the page
+        // twice (phone drawer, KefinTweaks' drawer), so all of them follow.
+        foldLeftHeading: function(group, heading, section, foldKey) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'customTabsFoldButton';
+            const title = document.createElement('span');
+            title.textContent = section.Title;
+            button.append(title, this.foldArrow());
+            heading.classList.add('customTabsFoldHead');
+            heading.appendChild(button);
+            group.appendChild(heading);
+            group.dataset.ctFold = foldKey;
+            const show = (el, folded) => {
+                el.classList.toggle('customTabsFoldClosed', folded);
+                el.querySelector('.customTabsFoldButton').setAttribute('aria-expanded', String(!folded));
+            };
+            show(group, this.isFolded(foldKey, section));
+            button.addEventListener('click', (e) => {
+                // Jellyfin's phone menu closes on any click or key inside it
+                e.preventDefault();
+                e.stopPropagation();
+                const folded = !group.classList.contains('customTabsFoldClosed');
+                this.setFolded(foldKey, folded);
+                show(group, folded);
+                document.querySelectorAll('.customTabsLeftMenu [data-ct-fold]').forEach((el) => {
+                    if (el.dataset.ctFold === foldKey) {
+                        show(el, folded);
+                    }
+                });
+            });
+            button.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.stopPropagation();
+                }
+            });
         },
 
         // A copy of an entry without what other plugins find theirs by (ids and
@@ -3299,7 +3447,15 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // Jellyfin Enhanced gives its header buttons a display of their own, by
                 // id and with !important, which brought switched-off icons back. The
                 // :not(#...) matches everything and only makes this rule the stronger one
-                + '.customTabsHidden:not(#customTabs):not(#customTabs),.customTabsEmptyWrapper,.customTabsMenuHidden,.customTabsMenuDup{display:none !important;}'
+                + '.customTabsHidden:not(#customTabs):not(#customTabs),.customTabsEmptyWrapper,.customTabsMenuHidden,.customTabsMenuDup,.customTabsMenuFolded,'
+                + '.customTabsLeftMenu .customTabsFoldClosed>:not(.customTabsFoldHead){display:none !important;}'
+                + 'li.customTabsMenuHeading.customTabsFoldHead{display:flex;align-items:center;justify-content:space-between;cursor:pointer;}'
+                + 'li.customTabsMenuHeading.customTabsFoldHead:is(:hover,:focus-visible){opacity:1 !important;}'
+                + '.customTabsFoldButton{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0;padding:0;border:0;'
+                + 'background:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;text-align:start;cursor:pointer;}'
+                + '.customTabsFoldButton:focus-visible,li.customTabsMenuHeading.customTabsFoldHead:focus-visible{outline:2px solid currentColor;outline-offset:-2px;}'
+                + '.customTabsFoldArrow{font-size:1.5rem !important;width:1em;height:1em;line-height:1;overflow:hidden;flex:none;transition:transform .15s;}'
+                + '.customTabsFoldClosed .customTabsFoldArrow{transform:rotate(-90deg);}'
                 // Header icons moved to the user menu stay clickable by script and
                 // sit at the header's right edge, so their popups open there.
                 // Repeated class beats themes that size every header button.

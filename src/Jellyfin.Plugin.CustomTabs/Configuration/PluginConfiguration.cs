@@ -152,6 +152,13 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
         // Small heading above the section; empty for none
         public string Title { get; set; } = string.Empty;
 
+        // People can fold the section away by its heading (so it needs one).
+        // What they choose is kept in their browser; StartCollapsed is how it
+        // looks before that.
+        public bool Collapsible { get; set; }
+
+        public bool StartCollapsed { get; set; }
+
         // Entry keys in order: "stock:<name>" for an entry the menu already
         // has (matched on its original name) and "custom:<Id>" for our own
         public string[] Keys { get; set; } = Array.Empty<string>();

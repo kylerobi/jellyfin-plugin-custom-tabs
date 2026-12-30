@@ -57,7 +57,7 @@
                 <ol id="userMenuOrderList" class="customTabOrderList" data-list="menu"></ol>
             <div style="margin-top:2.5em;">
                 <h2 class="sectionTitle">Edit the whole user menu</h2>
-                <div class="fieldDescription">The menu that opens from the profile picture in the newer header. Turn on editing to arrange it: split it into sections (with a divider, and an optional heading, between them), move entries between sections, rename them, change their icons or images, hide them, and add your own links. Entries added by other plugins are listed too, once you have opened Jellyfin's home page in this browser with this version of the plugin installed. When editing is on, the layout below decides the order of everything in the menu, including the tabs and header icons you put there; the lists above still decide which of those appear. An entry that appears twice is hidden even with editing off.</div>
+                <div class="fieldDescription">The menu that opens from the profile picture in the newer header. Turn on editing to arrange it: split it into sections (with a divider, and an optional heading, between them), let people fold a section by clicking its heading, move entries between sections, rename them, change their icons or images, hide them, and add your own links. Entries added by other plugins are listed too, once you have opened Jellyfin's home page in this browser with this version of the plugin installed. When editing is on, the layout below decides the order of everything in the menu, including the tabs and header icons you put there; the lists above still decide which of those appear. An entry that appears twice is hidden even with editing off.</div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="customTabCheckboxLabel">
                         <input type="checkbox" class="customTabCheckbox" id="chkUserMenuDedupe" checked />
@@ -81,7 +81,7 @@
             </div>
             <div class="customTabOrderSection" data-section="left-menu">
                 <h2 class="sectionTitle">Edit the left menu</h2>
-                <div class="fieldDescription">The menu that opens from the menu button at the left of the header. Turn on editing to arrange it: split it into sections (with a divider, and an optional heading, between them), move entries between sections, rename them, change their icons or images, hide them, and add your own links. It applies wherever this menu is shown: on phones and other narrow screens, in the classic layout, and in the menu KefinTweaks adds on a computer. Libraries are only shown to people who can open them, and administrator entries only to administrators. Entries that come later (a new library or plugin) join the section that holds others of their kind.</div>
+                <div class="fieldDescription">The menu that opens from the menu button at the left of the header. Turn on editing to arrange it: split it into sections (with a divider, and an optional heading, between them), let people fold a section by clicking its heading, move entries between sections, rename them, change their icons or images, hide them, and add your own links. It applies wherever this menu is shown: on phones and other narrow screens, in the classic layout, and in the menu KefinTweaks adds on a computer. Libraries are only shown to people who can open them, and administrator entries only to administrators. Entries that come later (a new library or plugin) join the section that holds others of their kind.</div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="customTabCheckboxLabel">
                         <input type="checkbox" class="customTabCheckbox" id="chkLeftMenuEnabled" />
@@ -1847,7 +1847,7 @@
                             const get = function (o, n) { return o ? (o[n] !== undefined ? o[n] : o[n.charAt(0).toLowerCase() + n.slice(1)]) : undefined; };
                             const um = { enabled: !!get(saved, 'Enabled'), dedupe: get(saved, 'RemoveDuplicates') !== false, sections: [], items: {}, expanded: [] };
                             (get(saved, 'Sections') || []).forEach(function (s) {
-                                um.sections.push({ id: get(s, 'Id') || CustomTabsConfig.newId(), title: get(s, 'Title') || '', keys: (get(s, 'Keys') || []).map(function (k) { return String(k).toLowerCase(); }) });
+                                um.sections.push({ id: get(s, 'Id') || CustomTabsConfig.newId(), title: get(s, 'Title') || '', fold: !!get(s, 'Collapsible'), foldStart: !!get(s, 'StartCollapsed'), keys: (get(s, 'Keys') || []).map(function (k) { return String(k).toLowerCase(); }) });
                             });
                             (get(saved, 'Items') || []).forEach(function (i) {
                                 const key = String(get(i, 'Key') || '').toLowerCase();
@@ -1953,11 +1953,35 @@
                                 card.className = 'customTabCard';
                                 const head = document.createElement('div');
                                 head.className = 'customTabCardHeader';
-                                const title = CustomTabsConfig.umInput(section.title, 'Section ' + (si + 1) + ' heading (optional)', function (v) { section.title = v; });
+                                const title = CustomTabsConfig.umInput(section.title, 'Section ' + (si + 1) + ' heading (optional)', function (v) { section.title = v; showFoldHint(); });
                                 title.setAttribute('aria-label', 'Heading of section ' + (si + 1));
+                                const fold = document.createElement('select');
+                                fold.className = 'customTabDetailInput';
+                                fold.style.width = 'auto';
+                                fold.setAttribute('aria-label', 'Folding of section ' + (si + 1));
+                                [['', 'Always open'], ['open', 'Can be folded, starts open'], ['closed', 'Can be folded, starts closed']].forEach(function (o) {
+                                    const opt = document.createElement('option');
+                                    opt.value = o[0];
+                                    opt.textContent = o[1];
+                                    fold.appendChild(opt);
+                                });
+                                fold.value = section.fold ? (section.foldStart ? 'closed' : 'open') : '';
+                                fold.addEventListener('change', function () {
+                                    section.fold = fold.value !== '';
+                                    section.foldStart = fold.value === 'closed';
+                                    showFoldHint();
+                                });
+                                const foldHint = document.createElement('div');
+                                foldHint.style.cssText = 'margin:.5em 0;opacity:.8;';
+                                foldHint.textContent = 'Give this section a heading. People fold it by clicking the heading.';
+                                const showFoldHint = function () { foldHint.style.display = section.fold && !(section.title || '').trim() ? '' : 'none'; };
+                                showFoldHint();
                                 const actions = document.createElement('div');
-                                actions.style.cssText = 'display:flex;gap:.4em;';
+                                actions.style.cssText = 'display:flex;gap:.4em;align-items:center;';
+                                title.style.flex = '1 1 14em';
+                                title.style.width = 'auto';
                                 actions.append(
+                                    fold,
                                     CustomTabsConfig.umButton('\u2191', 'Move section up', function () { um.sections.splice(si, 1); um.sections.splice(si - 1, 0, section); ed.render(); }, si === 0),
                                     CustomTabsConfig.umButton('\u2193', 'Move section down', function () { um.sections.splice(si, 1); um.sections.splice(si + 1, 0, section); ed.render(); }, si === um.sections.length - 1),
                                     CustomTabsConfig.umButton('\u2715', 'Remove section', function () {
@@ -1970,7 +1994,7 @@
                                         ed.render();
                                     }));
                                 head.append(title, actions);
-                                card.appendChild(head);
+                                card.append(head, foldHint);
 
                                 const list = document.createElement('ol');
                                 list.className = 'customTabOrderList';
@@ -2154,7 +2178,7 @@
                             return {
                                 Enabled: document.querySelector(opts.enabled).checked,
                                 RemoveDuplicates: document.querySelector(opts.dedupe).checked,
-                                Sections: um.sections.map(function (s) { return { Id: s.id, Title: (s.title || '').trim(), Keys: s.keys.slice() }; }),
+                                Sections: um.sections.map(function (s) { return { Id: s.id, Title: (s.title || '').trim(), Collapsible: !!s.fold, StartCollapsed: !!(s.fold && s.foldStart), Keys: s.keys.slice() }; }),
                                 Items: Object.keys(um.items).filter(function (k) { return used[k]; }).map(function (k) {
                                     const o = um.items[k];
                                     return { Key: k, Title: (o.Title || '').trim(), Icon: (o.Icon || '').trim(), ImageUrl: (o.ImageUrl || '').trim(), TintImage: !!o.TintImage,
