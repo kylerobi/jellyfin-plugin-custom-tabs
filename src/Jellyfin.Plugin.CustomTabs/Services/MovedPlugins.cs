@@ -94,8 +94,26 @@ namespace Jellyfin.Plugin.CustomTabs.Services
             Assembly own = typeof(CustomTabsPlugin).Assembly;
             string? ownFolder = Path.GetDirectoryName(own.Location);
             Version? ownVersion = own.GetName().Version;
+
+            // A catalog that still has the old name installs this version under
+            // it. Next to an earlier Tabs and Menus, Jellyfin then keeps showing
+            // it as a second plugin that waits for a restart.
+            foreach (LocalPlugin self in m_plugins.Plugins
+                .Where(p => p.Id == plugin.Id && p.Name == CustomTabsPlugin.OldName && p.Version == ownVersion
+                    && !string.IsNullOrEmpty(p.Path) && string.Equals(p.Path.TrimEnd(Path.DirectorySeparatorChar), ownFolder, StringComparison.OrdinalIgnoreCase))
+                .ToList())
+            {
+                self.Manifest.Name = plugin.Name;
+                self.Manifest.Status = PluginStatus.Active;
+                if (!m_plugins.SaveManifest(self.Manifest, self.Path))
+                {
+                    m_logger.LogWarning("Tabs and Menus: couldn't write the new name into {Path}. It's tried again at the next start", self.Path);
+                }
+            }
+
             foreach (LocalPlugin old in m_plugins.Plugins
-                .Where(p => p.Id == plugin.Id && p.Name == CustomTabsPlugin.OldName && p.Version < ownVersion
+                .Where(p => p.Id == plugin.Id && p.Version < ownVersion
+                    && (p.Name == CustomTabsPlugin.OldName || p.Manifest.Status == PluginStatus.Superseded)
                     && !string.IsNullOrEmpty(p.Path) && !string.Equals(p.Path.TrimEnd(Path.DirectorySeparatorChar), ownFolder, StringComparison.OrdinalIgnoreCase))
                 .ToList())
             {
@@ -112,7 +130,7 @@ namespace Jellyfin.Plugin.CustomTabs.Services
                         m_plugins.RemovePlugin(old);
                     }
 
-                    m_logger.LogInformation("Tabs and Menus: removed {Name} {Version}, the old name of this plugin", old.Name, old.Version);
+                    m_logger.LogInformation("Tabs and Menus: removed {Name} {Version}, an earlier version of this plugin", old.Name, old.Version);
                 }
                 catch (Exception ex)
                 {
