@@ -139,6 +139,7 @@ The list shows the icons seen in your browser. If it is empty, open the Jellyfin
 Tick **Edit the left menu with the sections below** to arrange the menu that opens from the menu button. You can:
 
 - split it into sections, with or without a heading
+- let people fold a section by clicking its heading, and choose whether it starts open or closed. Each browser remembers what was chosen
 - move entries within a section or to another one
 - hide entries, rename them, or give them another icon or image
 - add your own links
