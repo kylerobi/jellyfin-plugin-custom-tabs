@@ -25,10 +25,19 @@ public class CustomTabsPlugin : BasePlugin<PluginConfiguration>, IHasPluginConfi
     {
         Instance = this;
         ConfigurationsPath = applicationPaths.PluginConfigurationsPath;
+        m_settings = new SettingsFile(ConfigurationFilePath);
+        Configuration = m_settings.Load() ?? new PluginConfiguration();
         Moved = new MovedSettings(this);
     }
 
     public string ConfigurationsPath { get; }
+
+    private readonly SettingsFile m_settings;
+
+    internal string? SettingsProblem => m_settings.Problem;
+
+    // Jellyfin's other ways to save end here too
+    public override void SaveConfiguration(PluginConfiguration config) => m_settings.Save(config);
 
     public override void UpdateConfiguration(BasePluginConfiguration configuration)
     {
@@ -61,6 +70,7 @@ public class CustomTabsPlugin : BasePlugin<PluginConfiguration>, IHasPluginConfi
                     .Concat(config.HeaderIconOverrides.Select(icon => icon.ImageUrl))
                     .Concat(config.UserMenu.Items.Select(item => item.ImageUrl))
                     .Concat(config.LeftMenu.Items.Select(item => item.ImageUrl))
+                    .Concat(config.UserMenu.Sections.Concat(config.LeftMenu.Sections).Select(section => section.ImageUrl))
                     .Concat((config.MenuLinks ?? new List<Configuration.MenuLink>()).Select(link => link.ImageUrl)));
         }
     }
@@ -72,7 +82,9 @@ public class CustomTabsPlugin : BasePlugin<PluginConfiguration>, IHasPluginConfi
         yield return new PluginPageInfo
         {
             Name = Name,
-            EmbeddedResourcePath = $"{prefix}.Configuration.config.html"
+            EmbeddedResourcePath = $"{prefix}.Configuration.config.html",
+            EnableInMainMenu = true,
+            MenuIcon = "tab"
         };
     }
 }

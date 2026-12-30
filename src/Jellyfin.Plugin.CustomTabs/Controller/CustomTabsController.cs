@@ -49,7 +49,6 @@ namespace Jellyfin.Plugin.CustomTabs.Controller
                     ? new
                     {
                         Name = config.DashboardGroupName,
-                        All = config.DashboardGroupAll,
                         Pages = CatalogPlugins.PageNames(m_plugins)
                     }
                     : null,

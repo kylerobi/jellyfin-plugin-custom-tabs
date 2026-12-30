@@ -152,12 +152,6 @@
                     </label>
                     <div class="fieldDescription checkboxFieldDescription">Gathers the pages of the KyleRobi catalog's plugins under one item in the Plugins part of the Dashboard's menu. Click it to open or close it; it starts closed, and your browser remembers your choice. Only used when there are at least two pages to gather.</div>
                 </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="customTabCheckboxLabel">
-                        <input type="checkbox" class="customTabCheckbox" id="chkDashboardGroupAll" />
-                        <span>Include the pages of all other plugins</span>
-                    </label>
-                </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" style="display:block;" for="txtDashboardGroupName">Name of the item</label>
                     <input type="text" id="txtDashboardGroupName" class="customTabDetailInput" maxlength="60" placeholder="KyleRobi Catalog" />
@@ -198,6 +192,8 @@
         #customTabsConfigurationPage .customTabChevron { flex: none; width: .55em; height: .55em; border-right: .15em solid currentColor; border-bottom: .15em solid currentColor; transform: rotate(45deg); margin: 0 .3em .25em; transition: transform .15s; }
         #customTabsConfigurationPage .customTabCollapsed .customTabChevron { transform: rotate(-45deg); margin-bottom: 0; }
         #customTabsConfigurationPage .customTabCollapsed .customTabBody { display: none; }
+        #customTabsConfigurationPage .customTabInside { margin: 1.5em 0 0; background: rgba(255,255,255,.03); }
+        @media (max-width: 40em) { #customTabsConfigurationPage .customTabInside { padding: .8em; margin-inline: -.7em; } #customTabsConfigurationPage .customTabInside .customTabInside { margin-inline: -.1em; } }
         #customTabsConfigurationPage .customTabCard.customTabCollapsed { padding-bottom: 1em; }
         #customTabsConfigurationPage .customTabOrderSection { margin-bottom: 2em; }
         #customTabsConfigurationPage .customTabOrderList { list-style: none; margin: .8em 0 0; padding: 0; border: 1px solid rgba(255,255,255,.15); border-radius: .5em; }
@@ -244,6 +240,17 @@
         #customTabsConfigurationPage .customTabCard.customTabDisabled .customTabSection { opacity: .5; }
         #customTabsConfigurationPage .customTabDisabledBadge { display: none; font-size: .8em; padding: .1em .6em; border-radius: 1em; background: rgba(255,255,255,.15); margin-left: .6em; vertical-align: middle; }
         #customTabsConfigurationPage .customTabCard.customTabDisabled .customTabDisabledBadge { display: inline-block; }
+        /* Phones: the name gets a line of its own, the buttons go below it */
+        @media (max-width: 40em) {
+            #customTabsConfigurationPage .customTabOrderRow:has(> select, > .customTabOrderNumber) { flex-wrap: wrap; gap: .5em; }
+            #customTabsConfigurationPage .customTabOrderRow:has(> select, > .customTabOrderNumber) .customTabOrderName { flex: 1 1 calc(100% - 7.5em); }
+            #customTabsConfigurationPage .customTabOrderRow > select { flex: 1 1 6em; min-width: 0; }
+            #customTabsConfigurationPage .customTabOrderNumber, #customTabsConfigurationPage .customTabUserMenuToggle { order: 1; }
+            #customTabsConfigurationPage .customTabOrderNumber { margin-right: auto; }
+            #customTabsConfigurationPage .customTabOrderRow > select, #customTabsConfigurationPage .customTabOrderMove { order: 2; }
+            #customTabsConfigurationPage .customTabOrderDetails { padding-left: 1em; }
+            #customTabsConfigurationPage .customTabCardHeader > * { min-width: 0; max-width: 100%; }
+        }
     </style>
     <template id="templateCustomTab">
         <fieldset class="customTabCard" data-id="tab-config">
@@ -387,7 +394,6 @@
                         ShowSettingsLink: document.querySelector('#chkShowSettingsLink').checked,
                         FadeInHeader: document.querySelector('#chkFadeInHeader').checked,
                         GroupDashboardPages: document.querySelector('#chkGroupDashboardPages').checked,
-                        DashboardGroupAll: document.querySelector('#chkDashboardGroupAll').checked,
                         DashboardGroupName: document.querySelector('#txtDashboardGroupName').value.trim(),
                         UserMenu: CustomTabsConfig.menuEditors.user.collect(),
                         LeftMenu: CustomTabsConfig.menuEditors.left.collect(),
@@ -465,7 +471,6 @@
                             document.querySelector('#chkShowSettingsLink').checked = config.ShowSettingsLink !== false;
                             document.querySelector('#chkFadeInHeader').checked = config.FadeInHeader !== false;
                             document.querySelector('#chkGroupDashboardPages').checked = config.GroupDashboardPages !== false;
-                            document.querySelector('#chkDashboardGroupAll').checked = !!config.DashboardGroupAll;
                             document.querySelector('#txtDashboardGroupName').value = config.DashboardGroupName || '';
                             CustomTabsConfig.orderLists.tabs.order = (config.TabOrder || []).slice();
                             CustomTabsConfig.orderLists.icons.order = (config.HeaderIconOrder || []).slice();
@@ -518,6 +523,7 @@
                             CustomTabsConfig.loading = false;
                             CustomTabsConfig.renderOrderList();
                             CustomTabsConfig.menuEditors.left.load(config.LeftMenu);
+                            CustomTabsConfig.openLinkedSection();
                         })
                         .catch(function (error) {
                             console.error(error);
@@ -1734,6 +1740,12 @@
                     Dashboard.alert('Nothing is saved yet. Check ' + (bad.Name.trim() ? 'the link "' + bad.Name.trim() + '"' : 'the link without a name') + ': ' + CustomTabsConfig.menuLinkProblem(bad));
                     return false;
                 },
+                // Other plugins link here with &section=left (earlier: networks)
+                openLinkedSection: function () {
+                    if (/[?&]section=(left|networks)(&|$)/.test(window.location.hash)) {
+                        CustomTabsConfig.showSection('left-menu');
+                    }
+                },
                 // Other authors' plugins that do nothing but add menu links. Their
                 // links were taken over when Jellyfin started (MovedSettings.cs),
                 // so offer to uninstall them.
@@ -1924,6 +1936,25 @@
                     wrap.appendChild(label);
                     return wrap;
                 },
+                // Icon and image fields of an entry, or of a section shown as one
+                umLook: function (box, o, empty) {
+                    box.appendChild(CustomTabsConfig.umField('Icon (a Material icon name such as star or movie; empty ' + empty + ')',
+                        CustomTabsConfig.umInput(o.Icon, 'e.g. star', function (v) { o.Icon = v; })));
+                    const url = CustomTabsConfig.umInput(o.ImageUrl, 'Image address, or upload one', function (v) { o.ImageUrl = v; });
+                    box.appendChild(CustomTabsConfig.umField('Image (replaces the icon)', url));
+                    const file = document.createElement('input');
+                    file.type = 'file';
+                    file.accept = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/x-icon';
+                    file.addEventListener('change', function () {
+                        if (file.files && file.files[0]) {
+                            CustomTabsConfig.uploadImageFile(file.files[0]).then(function (uploaded) {
+                                if (uploaded) { o.ImageUrl = uploaded; url.value = uploaded; }
+                            });
+                        }
+                    });
+                    box.appendChild(CustomTabsConfig.umField('Upload an image', file));
+                    box.appendChild(CustomTabsConfig.umCheck('Match the theme colour (needs a transparent image)', o.TintImage, function (v) { o.TintImage = v; }));
+                },
                 createMenuEditor: function (opts) {
                     const ed = {
                         menu: { enabled: false, dedupe: true, sections: [], items: {}, expanded: [] },
@@ -1931,7 +1962,8 @@
                             const get = function (o, n) { return o ? (o[n] !== undefined ? o[n] : o[n.charAt(0).toLowerCase() + n.slice(1)]) : undefined; };
                             const um = { enabled: !!get(saved, 'Enabled'), dedupe: get(saved, 'RemoveDuplicates') !== false, sections: [], items: {}, expanded: [] };
                             (get(saved, 'Sections') || []).forEach(function (s) {
-                                um.sections.push({ id: get(s, 'Id') || CustomTabsConfig.newId(), title: get(s, 'Title') || '', fold: !!get(s, 'Collapsible'), foldStart: !!get(s, 'StartCollapsed'), keys: (get(s, 'Keys') || []).map(function (k) { return String(k).toLowerCase(); }) });
+                                um.sections.push({ id: get(s, 'Id') || CustomTabsConfig.newId(), title: get(s, 'Title') || '', fold: !!get(s, 'Collapsible') || !!get(s, 'Nested'), foldStart: !!get(s, 'StartCollapsed'), nested: !!get(s, 'Nested'), level: parseInt(get(s, 'Level'), 10) || 0,
+                                    Icon: get(s, 'Icon') || '', ImageUrl: get(s, 'ImageUrl') || '', TintImage: !!get(s, 'TintImage'), keys: (get(s, 'Keys') || []).map(function (k) { return String(k).toLowerCase(); }) });
                             });
                             (get(saved, 'Items') || []).forEach(function (i) {
                                 const key = String(get(i, 'Key') || '').toLowerCase();
@@ -1975,7 +2007,7 @@
                         splitMarked: function (seen) {
                             const marked = [];
                             const rest = seen.map(function (section) {
-                                return section.filter(function (e) { if (e.section) { marked.push(e); } return !e.section; });
+                                return section.filter(function (e) { if (e.section && !e.gone) { marked.push(e); } return !e.section; });
                             });
                             return {
                                 rest: rest,
@@ -1986,16 +2018,38 @@
                                         if (sections.some(function (s) { return s.keys.indexOf(e.key) !== -1; })) { return; }
                                         let home = sections.find(function (s) {
                                             return marked.some(function (m) { return m.section === e.section && s.keys.indexOf(m.key) !== -1; });
-                                        }) || sections.find(function (s) { return (s.title || '').trim().toLowerCase() === e.section.toLowerCase(); });
+                                        }) || sections.find(function (s) { return [e.section, e.title || e.section].some(function (n) { return (s.title || '').trim().toLowerCase() === n.toLowerCase(); }); });
                                         if (!home) {
-                                            home = { id: CustomTabsConfig.newId(), title: e.section, fold: true, foldStart: false, keys: [] };
-                                            const at = sections.findIndex(function (s) { return s.keys.some(function (k) { return /^stock:(dashboard|metadata manager|settings|sign out)$/.test(k); }); });
+                                            home = { id: CustomTabsConfig.newId(), title: e.title || e.section, fold: true, foldStart: !!e.folded, nested: !!e.nested, Icon: e.icon || '', keys: [] };
+                                            // one that is an entry itself goes below Home
+                                            // (never between a section and the ones inside it)
+                                            const main = e.nested ? sections.findIndex(function (s) { return s.keys.indexOf('stock:home') !== -1; }) : -1;
+                                            let at = main !== -1 ? main + 1 : sections.findIndex(function (s) { return s.keys.some(function (k) { return /^stock:(dashboard|metadata manager|settings|sign out)$/.test(k); }); });
+                                            while (at > 0 && sections[at] && sections[at].level) { at += main !== -1 ? 1 : -1; }
                                             sections.splice(at === -1 ? sections.length : at, 0, home);
                                         }
                                         home.keys.push(e.key);
                                     });
                                 }
                             };
+                        },
+                        // The section that holds only links another plugin asked
+                        // to have together: their name and look come from there.
+                        // Same rule as followMarks in addCustomTabs.js.
+                        markOf: function (section) {
+                            const marks = {};
+                            const known = {};
+                            ed.seen().forEach(function (s) { s.forEach(function (e) { known[e.key] = e; if (e.section && !e.gone) { marks[e.key] = e; } }); });
+                            const own = section.keys.filter(function (k) { return !(known[k] && known[k].gone); });
+                            const mark = own.length && marks[own[0]];
+                            if (!mark || own.some(function (k) { return !marks[k] || marks[k].section !== mark.section; })) { return null; }
+                            const count = function (s) { return s.keys.filter(function (k) { return marks[k] && marks[k].section === mark.section; }).length; };
+                            const most = Math.max.apply(null, ed.menu.sections.map(count));
+                            return ed.menu.sections.find(function (s) { return count(s) === most; }) === section ? mark : null;
+                        },
+                        // No longer in the menu: the other plugin lists fewer links now
+                        gone: function (key) {
+                            return ed.seen().some(function (s) { return s.some(function (e) { return e.key === key && e.gone; }); });
                         },
                         mergeSeen: function () {
                             const um = ed.menu;
@@ -2020,7 +2074,7 @@
                                 const kin = section.some(function (e) { return e.key === 'stock:dashboard'; }) ? ['stock:dashboard']
                                     : (opts.keepKinds ? section.map(function (e) { return e.key; }) : []);
                                 const home = um.sections.slice().reverse().find(function (s) { return s.keys.some(function (k) { return kin.indexOf(k) !== -1 && keys.indexOf(k) === -1; }); });
-                                const target = home || um.sections[um.sections.length - 1];
+                                const target = home || um.sections.slice().reverse().find(function (s) { return !s.level; }) || um.sections[um.sections.length - 1];
                                 target.keys.push.apply(target.keys, keys);
                             });
                             split.place();
@@ -2032,6 +2086,55 @@
                             }
                             return ed.menu.items[key];
                         },
+                        // Sections inside others are kept as a flat list with levels.
+                        // No level may skip one.
+                        fixLevels: function () {
+                            ed.menu.sections.forEach(function (s, i, all) {
+                                s.level = i ? Math.max(0, Math.min(s.level || 0, all[i - 1].level + 1, ed.deepest)) : 0;
+                            });
+                        },
+                        deepest: 2,
+                        // Where the section at i ends, with all that is inside it
+                        endOf: function (i) {
+                            const all = ed.menu.sections;
+                            let end = i + 1;
+                            while (all[end] && all[end].level > all[i].level) { end++; }
+                            return end;
+                        },
+                        // The section it is inside of, and the ones next to it there
+                        parentOf: function (i) {
+                            const all = ed.menu.sections;
+                            let at = i - 1;
+                            while (at >= 0 && all[at].level >= all[i].level) { at--; }
+                            return at;
+                        },
+                        previousOf: function (i) {
+                            const all = ed.menu.sections;
+                            let at = i - 1;
+                            while (at >= 0 && all[at].level > all[i].level) { at--; }
+                            return at >= 0 && all[at].level === all[i].level ? at : -1;
+                        },
+                        nextOf: function (i) {
+                            const all = ed.menu.sections;
+                            const at = ed.endOf(i);
+                            return all[at] && all[at].level === all[i].level ? at : -1;
+                        },
+                        // Moves a section and all that is inside it to before the
+                        // section that is at "to" now, "by" levels deeper
+                        moveSection: function (i, to, by) {
+                            const all = ed.menu.sections;
+                            const block = all.splice(i, ed.endOf(i) - i);
+                            block.forEach(function (s) { s.level += by; });
+                            all.splice.apply(all, [to > i ? to - block.length : to, 0].concat(block));
+                            ed.render();
+                        },
+                        canNest: function (i) {
+                            const all = ed.menu.sections;
+                            return ed.previousOf(i) !== -1 && all.slice(i, ed.endOf(i)).every(function (s) { return s.level < ed.deepest; });
+                        },
+                        sectionName: function (i) {
+                            return '"' + ((ed.menu.sections[i].title || '').trim() || 'Section ' + (i + 1)) + '"';
+                        },
                         // Moves a key one step within its section (or to the next /
                         // previous section at the ends)
                         move: function (key, step) {
@@ -2040,7 +2143,8 @@
                             if (si === -1) { return; }
                             const keys = sections[si].keys;
                             const i = keys.indexOf(key);
-                            const j = i + step;
+                            let j = i + step;
+                            while (keys[j] !== undefined && ed.gone(keys[j])) { j += step; }
                             if (j >= 0 && j < keys.length) {
                                 keys.splice(i, 1);
                                 keys.splice(j, 0, key);
@@ -2063,57 +2167,98 @@
                             const root = document.querySelector(opts.root);
                             root.innerHTML = '';
                             root.classList.toggle('isDisabled', !document.querySelector(opts.enabled).checked);
+                            ed.fixLevels();
+                            const cards = [];
                             um.sections.forEach(function (section, si) {
                                 const card = document.createElement('div');
                                 card.className = 'customTabCard';
                                 const head = document.createElement('div');
                                 head.className = 'customTabCardHeader';
+                                const mark = ed.markOf(section);
+                                if (section.level) {
+                                    card.classList.add('customTabInside');
+                                    section.fold = true;
+                                }
+                                if (mark) {
+                                    Object.assign(section, { title: mark.title || mark.section, fold: true, foldStart: !!mark.folded, nested: !!mark.nested, Icon: mark.icon || '', ImageUrl: '', TintImage: false });
+                                }
                                 const title = CustomTabsConfig.umInput(section.title, 'Section ' + (si + 1) + ' heading (optional)', function (v) { section.title = v; showFoldHint(); });
                                 title.setAttribute('aria-label', 'Heading of section ' + (si + 1));
                                 const fold = document.createElement('select');
                                 fold.className = 'customTabDetailInput';
                                 fold.style.width = 'auto';
+                                fold.style.minWidth = '0';
                                 fold.setAttribute('aria-label', 'Folding of section ' + (si + 1));
-                                [['', 'Always open'], ['open', 'Can be folded, starts open'], ['closed', 'Can be folded, starts closed']].forEach(function (o) {
+                                [['', 'Always open'], ['open', 'Can be folded, starts open'], ['closed', 'Can be folded, starts closed'],
+                                    ['nest', 'One entry that opens, starts open'], ['nestclosed', 'One entry that opens, starts closed']].slice(section.level ? 1 : 0).forEach(function (o) {
                                     const opt = document.createElement('option');
                                     opt.value = o[0];
                                     opt.textContent = o[1];
                                     fold.appendChild(opt);
                                 });
-                                fold.value = section.fold ? (section.foldStart ? 'closed' : 'open') : '';
+                                fold.value = section.nested ? (section.foldStart ? 'nestclosed' : 'nest') : section.fold ? (section.foldStart ? 'closed' : 'open') : '';
                                 fold.addEventListener('change', function () {
                                     section.fold = fold.value !== '';
-                                    section.foldStart = fold.value === 'closed';
+                                    section.nested = /^nest/.test(fold.value);
+                                    section.foldStart = /closed$/.test(fold.value);
                                     showFoldHint();
                                 });
                                 const foldHint = document.createElement('div');
                                 foldHint.style.cssText = 'margin:.5em 0;opacity:.8;';
-                                foldHint.textContent = 'Give this section a heading. People fold it by clicking the heading.';
-                                const showFoldHint = function () { foldHint.style.display = section.fold && !(section.title || '').trim() ? '' : 'none'; };
+                                const look = document.createElement('details');
+                                look.style.margin = '.5em 0';
+                                const lookTitle = document.createElement('summary');
+                                lookTitle.textContent = 'Icon of this entry';
+                                lookTitle.style.cursor = 'pointer';
+                                const lookBox = document.createElement('div');
+                                lookBox.style.marginTop = '.8em';
+                                CustomTabsConfig.umLook(lookBox, section, 'shows a folder');
+                                look.append(lookTitle, lookBox);
+                                const showFoldHint = function () {
+                                    foldHint.textContent = section.nested ? 'Give this section a heading. It becomes the name of the entry.'
+                                        : 'Give this section a heading. People fold it by clicking the heading.';
+                                    foldHint.style.display = section.fold && !(section.title || '').trim() ? '' : 'none';
+                                    look.style.display = section.nested ? '' : 'none';
+                                };
                                 showFoldHint();
+                                if (mark) {
+                                    title.disabled = true;
+                                    fold.style.display = 'none';
+                                    look.style.display = 'none';
+                                    foldHint.textContent = 'The plugin that adds this section sets its name, its icon and how many entries it has.';
+                                    foldHint.style.display = '';
+                                }
                                 const actions = document.createElement('div');
                                 actions.style.cssText = 'display:flex;gap:.4em;align-items:center;';
                                 title.style.flex = '1 1 14em';
                                 title.style.width = 'auto';
                                 actions.append(
                                     fold,
-                                    CustomTabsConfig.umButton('\u2191', 'Move section up', function () { um.sections.splice(si, 1); um.sections.splice(si - 1, 0, section); ed.render(); }, si === 0),
-                                    CustomTabsConfig.umButton('\u2193', 'Move section down', function () { um.sections.splice(si, 1); um.sections.splice(si + 1, 0, section); ed.render(); }, si === um.sections.length - 1),
+                                    CustomTabsConfig.umButton('\u2190', section.level ? 'Take this section out of ' + ed.sectionName(ed.parentOf(si)) : 'This section is not inside another one',
+                                        function () { ed.moveSection(si, ed.endOf(ed.parentOf(si)), -1); }, !section.level),
+                                    CustomTabsConfig.umButton('\u2192', ed.canNest(si) ? 'Put this section inside ' + ed.sectionName(ed.previousOf(si)) : 'This section can\'t go further inside another one',
+                                        function () { ed.moveSection(si, si, 1); }, !ed.canNest(si)),
+                                    CustomTabsConfig.umButton('\u2191', 'Move section up', function () { ed.moveSection(si, ed.previousOf(si), 0); }, ed.previousOf(si) === -1),
+                                    CustomTabsConfig.umButton('\u2193', 'Move section down', function () { ed.moveSection(si, ed.endOf(ed.nextOf(si)), 0); }, ed.nextOf(si) === -1),
                                     CustomTabsConfig.umButton('\u2715', 'Remove section', function () {
                                         // its entries move to the section before (or after)
                                         const rest = um.sections[si - 1] || um.sections[si + 1];
                                         section.keys.forEach(function (k) {
                                             if (rest) { rest.keys.push(k); } else { delete um.items[k]; }
                                         });
+                                        // and the sections inside it come out
+                                        um.sections.slice(si + 1, ed.endOf(si)).forEach(function (s) { s.level--; });
                                         um.sections.splice(si, 1);
                                         ed.render();
                                     }));
+                                if (mark) { actions.lastChild.remove(); }
                                 head.append(title, actions);
-                                card.append(head, foldHint);
+                                card.append(head, foldHint, look);
 
                                 const list = document.createElement('ol');
                                 list.className = 'customTabOrderList';
                                 section.keys.forEach(function (key, i) {
+                                    if (ed.gone(key)) { return; }
                                     list.appendChild(ed.row(key, section, i));
                                     if (um.expanded.indexOf(key) !== -1) {
                                         list.appendChild(ed.details(key));
@@ -2127,7 +2272,9 @@
                                     list.appendChild(empty);
                                 }
                                 card.appendChild(list);
-                                root.appendChild(card);
+                                // inside the card of the section it is in
+                                cards[si] = card;
+                                (section.level ? cards[ed.parentOf(si)] : root).appendChild(card);
                             });
                         },
                         row: function (key, section, i) {
@@ -2197,22 +2344,7 @@
                                 box.appendChild(CustomTabsConfig.umCheck('Open in a new tab', o.NewTab, function (v) { o.NewTab = v; }));
                                 box.appendChild(CustomTabsConfig.umCheck('Only show to administrators', o.AdminOnly, function (v) { o.AdminOnly = v; }));
                             }
-                            box.appendChild(CustomTabsConfig.umField('Icon (a Material icon name such as star or movie; empty keeps the original)',
-                                CustomTabsConfig.umInput(o.Icon, 'e.g. star', function (v) { o.Icon = v; })));
-                            const url = CustomTabsConfig.umInput(o.ImageUrl, 'Image address, or upload one', function (v) { o.ImageUrl = v; });
-                            box.appendChild(CustomTabsConfig.umField('Image (replaces the icon)', url));
-                            const file = document.createElement('input');
-                            file.type = 'file';
-                            file.accept = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/x-icon';
-                            file.addEventListener('change', function () {
-                                if (file.files && file.files[0]) {
-                                    CustomTabsConfig.uploadImageFile(file.files[0]).then(function (uploaded) {
-                                        if (uploaded) { o.ImageUrl = uploaded; url.value = uploaded; }
-                                    });
-                                }
-                            });
-                            box.appendChild(CustomTabsConfig.umField('Upload an image', file));
-                            box.appendChild(CustomTabsConfig.umCheck('Match the theme colour (needs a transparent image)', o.TintImage, function (v) { o.TintImage = v; }));
+                            CustomTabsConfig.umLook(box, o, 'keeps the original');
                             if (custom) {
                                 box.appendChild(CustomTabsConfig.umButton('Delete link', 'Delete this link', function () {
                                     const um = ed.menu;
@@ -2261,7 +2393,7 @@
                             const custom = [];
                             um.sections.forEach(function (s) { s.keys.forEach(function (k) { if (k.indexOf('custom:') === 0) { custom.push(k); } }); });
                             const known = seen.slice();
-                            um.sections.forEach(function (s) { known.push(s.keys.filter(function (k) { return k.indexOf('custom:') !== 0 && split.keys.indexOf(k) === -1; }).map(function (k) { return { key: k, label: ed.label(k) }; })); });
+                            um.sections.forEach(function (s) { known.push(s.keys.filter(function (k) { return k.indexOf('custom:') !== 0 && split.keys.indexOf(k) === -1 && !ed.gone(k); }).map(function (k) { return { key: k, label: ed.label(k) }; })); });
                             um.sections = ed.defaults(known);
                             split.place();
                             if (custom.length) {
@@ -2295,7 +2427,8 @@
                             return {
                                 Enabled: document.querySelector(opts.enabled).checked,
                                 RemoveDuplicates: document.querySelector(opts.dedupe).checked,
-                                Sections: um.sections.map(function (s) { return { Id: s.id, Title: (s.title || '').trim(), Collapsible: !!s.fold, StartCollapsed: !!(s.fold && s.foldStart), Keys: s.keys.slice() }; }),
+                                Sections: um.sections.map(function (s) { return { Id: s.id, Title: (s.title || '').trim(), Collapsible: !!s.fold, StartCollapsed: !!(s.fold && s.foldStart), Nested: !!s.nested, Level: s.level || 0,
+                                    Icon: (s.Icon || '').trim(), ImageUrl: (s.ImageUrl || '').trim(), TintImage: !!s.TintImage, Keys: s.keys.slice() }; }),
                                 Items: Object.keys(um.items).filter(function (k) { return used[k]; }).map(function (k) {
                                     const o = um.items[k];
                                     return { Key: k, Title: (o.Title || '').trim(), Icon: (o.Icon || '').trim(), ImageUrl: (o.ImageUrl || '').trim(), TintImage: !!o.TintImage,

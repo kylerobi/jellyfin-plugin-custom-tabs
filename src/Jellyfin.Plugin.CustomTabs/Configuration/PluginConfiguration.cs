@@ -68,12 +68,10 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
         public bool FadeInHeader { get; set; } = true;
 
         // Puts the pages of the KyleRobi catalog's plugins under one item that
-        // folds in the Dashboard's menu; with DashboardGroupAll, every plugin's
+        // folds in the Dashboard's menu
         public bool GroupDashboardPages { get; set; } = true;
 
         public string DashboardGroupName { get; set; } = string.Empty;
-
-        public bool DashboardGroupAll { get; set; }
 
         // Per-tab changes to Jellyfin's own tabs (renamed, icon changed or
         // hidden, text hidden), keyed like TabOrder ("stock:<label>")
@@ -170,6 +168,20 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
         public bool Collapsible { get; set; }
 
         public bool StartCollapsed { get; set; }
+
+        // Show the section as one entry (Title and the icon or image below)
+        // with its own entries nested under it. It always folds.
+        public bool Nested { get; set; }
+
+        // Above 0, the section sits inside the nearest one before it with a
+        // lower level, below that section's own entries, and folds with it
+        public int Level { get; set; }
+
+        public string Icon { get; set; } = string.Empty;
+
+        public string ImageUrl { get; set; } = string.Empty;
+
+        public bool TintImage { get; set; }
 
         // Entry keys in order: "stock:<name>" for an entry the menu already
         // has (matched on its original name) and "custom:<Id>" for our own

@@ -66,6 +66,7 @@ You need **Jellyfin 12 or newer**. No other plugin is needed.
 ## Updating from Custom Tabs or Custom Menu Links
 
 - **Custom Tabs** updates in place. Your tabs, order and menus stay as they are, and the old version is removed.
+- **From 2.1.0 or earlier**, Jellyfin may restart a second time by itself. That happens when it still had the old version loaded beside the new one, and it finishes the update.
 - **Custom Menu Links** is no longer needed. When Tabs and Menus starts, it brings over the links, their images and the settings, then uninstalls Custom Menu Links. Its settings file stays on the server.
 - **Menu link plugins by other authors:** links from [Menu Links](https://github.com/Jchasa/jellyfin-plugin-menulinks) and [pcmodder2001's Custom Menu Links](https://github.com/pcmodder2001/jellyfin-plugin-menulinks) are brought over once. Those plugins stay installed until you press **Uninstall** under **Menu links**.
 
@@ -73,7 +74,7 @@ Links from a Custom Menu Links that was turned off or already uninstalled are br
 
 ## Getting started
 
-1. Open the settings: **Dashboard → Plugins → Tabs and Menus**, or **Tabs and Menus** in the menu behind your profile picture.
+1. Open the settings: **Tabs and Menus** in the Dashboard's menu (under **KyleRobi Catalog** when you have more of the catalog's plugins), or **Tabs and Menus** in the menu behind your profile picture.
 2. Under **My tabs**, click **Add new Tab**.
 3. Fill in **Display Text**, a **Material icon name** such as `calendar_month`, and the **HTML Content** to show. There is a [ready-made example](#example-a-requests-tab) below.
 4. Click **Save**, then refresh the page.
@@ -142,7 +143,9 @@ The list shows the icons seen in your browser. If it is empty, open the Jellyfin
 Tick **Edit the left menu with the sections below** to arrange the menu that opens from the menu button. You can:
 
 - split it into sections, with or without a heading
-- let people fold a section by clicking its heading, and choose whether it starts open or closed. Each browser remembers what was chosen
+- let people fold a section by clicking its heading, and choose whether it starts open or closed. Each browser remembers what was chosen, until you change how the section starts
+- show a section as one entry, with a name and icon of its own, that opens to show its entries nested below it
+- put a section inside the one above it with **→**, and take it out again with **←** (two levels deep). It shows below that section's entries and folds with it. It also opens and closes by itself, and you choose whether it starts open or closed
 - move entries within a section or to another one
 - hide entries, rename them, or give them another icon or image
 - add your own links
@@ -151,6 +154,12 @@ Tick **Edit the left menu with the sections below** to arrange the menu that ope
 <p align="center">
   <img src="docs/screenshots/settings-left-menu.png" width="620" alt="The Left menu settings, with a card for each section and its entries">
 </p>
+
+<p align="center">
+  <img src="docs/screenshots/left-menu-nested.png" width="230" alt="The left menu with a Watch section that holds Movies, Shows and an entry called Anime and more, opened to show Anime, Music and Audiobooks below it">
+</p>
+
+*A section that folds, with a second section inside it shown as one entry.*
 
 **Add link** adds a link to a Jellyfin page (such as `#/home`) or a full web address. It can open in a new tab, or be shown to administrators only.
 
@@ -161,6 +170,7 @@ Tick **Edit the left menu with the sections below** to arrange the menu that ope
 - This applies on phones and other narrow screens, in the classic layout, and in the menu KefinTweaks adds on a computer.
 - People still only see the libraries they can open, and only administrators see administrator entries.
 - Entries that other plugins add are listed after you open the left menu once in the same browser.
+- With the [Network Pages](https://github.com/kylerobi/jellyfin-plugin-network-pages) plugin installed, its networks are a section here like any other: move it, and put its entries in the order you like. Its name, icon and how many networks it lists are set in Network Pages.
 - **Reset to default sections** starts again with sensible sections and keeps your links.
 
 ### Menu links
@@ -204,7 +214,11 @@ There are two ways to use this section:
 
 - **Link to these settings in the user menu** adds a **Tabs and Menus** item to the user menu and to the Admin section of Jellyfin's Settings page. Only administrators see it.
 - **Fade in the header when it has loaded** keeps the tabs and icons hidden until they are all in place, for six seconds at most. It applies to the newer header layout, from a browser's second visit on.
-- **Dashboard menu** puts the pages of the KyleRobi catalog's plugins under one item in the Dashboard's own menu, which opens and closes with a click. It starts closed, and each browser remembers the choice. You can include every other plugin's page too, rename the item, or turn it off.
+- **Dashboard menu** puts the pages of the KyleRobi catalog's plugins, this one included, under one item in the Dashboard's own menu, which opens and closes with a click. It starts closed, and each browser remembers the choice. You can rename the item or turn it off.
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-menu.png" width="250" alt="The Dashboard menu with the KyleRobi Catalog item open, listing the settings pages of the installed plugins from the catalog">
+</p>
 
 ## Icons and images
 
@@ -256,7 +270,7 @@ This shows another website, such as a request page, inside a tab. Set **Display 
 
 - **Required:** Jellyfin 12 or newer.
 - **Works alongside:** [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) v2.2.1.0 or newer (used when it's installed), [KefinTweaks](https://github.com/ranaldsgift/KefinTweaks) and its skins, and [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced). None of them is needed.
-- **Tested with:** Jellyfin 12.4 in Docker, File Transformation 3.0.3.0, Jellyfin Enhanced 12.20.0.0 and the KefinTweaks main branch of December 2026, at window widths from 393 to 1,920 pixels.
+- **Tested with:** Jellyfin 12.4 in Docker, File Transformation 3.0.3.0, Restart When Idle, the other plugins of the KyleRobi catalog, Jellyfin Enhanced 12.20.0.0 and the KefinTweaks main branch of December 2026, at window widths from 393 to 1,920 pixels.
 - **Known limit:** with KefinTweaks' Abyss skin, the KefinTweaks menu button overlaps the server logo. This comes from the skin's own layout.
 
 ## Security and privacy
@@ -273,6 +287,7 @@ This shows another website, such as a request page, inside a tab. Set **Display 
 | --- | --- |
 | No custom tabs appear | Check that Tabs and Menus is active under Dashboard → Plugins, restart Jellyfin, then refresh the page without the cache (Ctrl+F5). |
 | A change doesn't show up | Refresh the page. In an app, close it fully and open it again. |
+| Hidden tabs are back or links appear twice after an update | Two versions are loaded. Restart Jellyfin once more, then refresh the page. |
 | A tab's icon is missing | The name may not be in Google's Material Icons set. Copy it from the [icon list](https://fonts.google.com/icons?icon.set=Material+Icons), using `_` for spaces. |
 | An embedded page stays empty | The other site may not allow embedding, or it uses `http` while Jellyfin uses `https`. The browser's console says which. |
 | An icon or menu entry from another plugin isn't listed in the settings | Open the home page and that menu once in the same browser, then reopen the settings. |
