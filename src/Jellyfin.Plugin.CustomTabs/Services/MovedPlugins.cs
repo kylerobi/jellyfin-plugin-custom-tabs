@@ -1,6 +1,7 @@
-using System.Reflection;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller;
+using MediaBrowser.Controller.Events;
+using MediaBrowser.Controller.Events.Updates;
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Model.Plugins;
 using Microsoft.AspNetCore.Builder;
@@ -18,6 +19,8 @@ namespace Jellyfin.Plugin.CustomTabs.Services
         {
             serviceCollection.AddSingleton<MenuLinksHook>();
             serviceCollection.AddHostedService<MovedPlugins>();
+            serviceCollection.AddScoped<IEventConsumer<PluginInstalledEventArgs>, OneName>();
+            serviceCollection.AddScoped<IEventConsumer<PluginUpdatedEventArgs>, OneName>();
 
             // Runs in front of Jellyfin's own request pipeline, so it sees
             // /web/config.json before the static file handler
@@ -52,17 +55,75 @@ namespace Jellyfin.Plugin.CustomTabs.Services
         }
     }
 
+    // Gives every installed version of this plugin the same name. Jellyfin
+    // installs a version under the name of the first catalog that has it (the
+    // original author's still says Custom Tabs), and at the next start only
+    // deletes older versions that have the same name as the newest. It does mark
+    // the older one as replaced, but undoes that whenever it reads the catalogs.
+    public class OneName : IEventConsumer<PluginInstalledEventArgs>, IEventConsumer<PluginUpdatedEventArgs>
+    {
+        private readonly IPluginManager m_plugins;
+        private readonly ILogger<MovedPlugins> m_logger;
+
+        public OneName(IPluginManager plugins, ILogger<MovedPlugins> logger)
+        {
+            m_plugins = plugins;
+            m_logger = logger;
+        }
+
+        public Task OnEvent(PluginInstalledEventArgs eventArgs) => Changed(eventArgs.Argument.Id);
+
+        public Task OnEvent(PluginUpdatedEventArgs eventArgs) => Changed(eventArgs.Argument.Id);
+
+        private Task Changed(Guid id)
+        {
+            if (id == CustomTabsPlugin.Instance?.Id)
+            {
+                Apply(m_plugins, m_logger);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        internal static void Apply(IPluginManager plugins, ILogger logger)
+        {
+            CustomTabsPlugin? plugin = CustomTabsPlugin.Instance;
+            foreach (LocalPlugin version in plugins.Plugins.Where(p => p.Id == plugin?.Id && p.Name != plugin.Name && Directory.Exists(p.Path)).ToList())
+            {
+                version.Manifest.Name = plugin!.Name;
+                try
+                {
+                    if (plugins.SaveManifest(version.Manifest, version.Path))
+                    {
+                        continue;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogDebug(ex, "Tabs and Menus: writing the name failed");
+                }
+
+                logger.LogWarning("Tabs and Menus: couldn't write the new name into {Path}. It's tried again at the next start", version.Path);
+            }
+        }
+    }
+
     // Clears up after the plugins this one replaces: deletes the version from
     // when it was called Custom Tabs, and uninstalls Custom Menu Links.
     public class MovedPlugins : IHostedService
     {
         private readonly IPluginManager m_plugins;
         private readonly ILogger<MovedPlugins> m_logger;
+        private readonly IServerApplicationHost m_host;
+        private readonly ISystemManager m_system;
+        private readonly CancellationTokenSource m_stopping = new();
 
-        public MovedPlugins(IPluginManager plugins, ILogger<MovedPlugins> logger)
+        public MovedPlugins(IPluginManager plugins, ILogger<MovedPlugins> logger, IServerApplicationHost host, ISystemManager system)
         {
             m_plugins = plugins;
             m_logger = logger;
+            m_host = host;
+            m_system = system;
         }
 
         public Task StartAsync(CancellationToken cancellationToken)
@@ -81,7 +142,8 @@ namespace Jellyfin.Plugin.CustomTabs.Services
             plugin.Moved.Messages.ForEach(message => m_logger.LogInformation("Tabs and Menus: {Message}", message));
             plugin.Moved.Problems.ForEach(message => m_logger.LogWarning("Tabs and Menus: {Message}", message));
 
-            RemoveOldName(plugin);
+            OneName.Apply(m_plugins, m_logger);
+            RemoveOlder(plugin);
             if (plugin.Moved.OwnLinksMoved)
             {
                 UninstallMenuLinks();
@@ -90,57 +152,84 @@ namespace Jellyfin.Plugin.CustomTabs.Services
             return Task.CompletedTask;
         }
 
-        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-        // Jellyfin only clears out old versions with the same name, and would
-        // otherwise load the old one beside this one after a later restart
-        private void RemoveOldName(CustomTabsPlugin plugin)
+        public Task StopAsync(CancellationToken cancellationToken)
         {
-            Assembly own = typeof(CustomTabsPlugin).Assembly;
-            string? ownFolder = Path.GetDirectoryName(own.Location);
-            Version? ownVersion = own.GetName().Version;
+            m_stopping.Cancel();
+            // In case a new version came in some other way than the catalog
+            OneName.Apply(m_plugins, m_logger);
+            return Task.CompletedTask;
+        }
 
-            // A catalog that still has the old name installs this version under
-            // it. Next to an earlier Tabs and Menus, Jellyfin then keeps showing
-            // it as a second plugin that waits for a restart.
-            foreach (LocalPlugin self in m_plugins.Plugins
-                .Where(p => p.Id == plugin.Id && p.Name == CustomTabsPlugin.OldName && p.Version == ownVersion
-                    && !string.IsNullOrEmpty(p.Path) && string.Equals(p.Path.TrimEnd(Path.DirectorySeparatorChar), ownFolder, StringComparison.OrdinalIgnoreCase))
-                .ToList())
-            {
-                self.Manifest.Name = plugin.Name;
-                self.Manifest.Status = PluginStatus.Active;
-                if (!m_plugins.SaveManifest(self.Manifest, self.Path))
-                {
-                    m_logger.LogWarning("Tabs and Menus: couldn't write the new name into {Path}. It's tried again at the next start", self.Path);
-                }
-            }
-
-            // Two versions loaded together share one settings file
+        // Older versions Jellyfin still has. One that isn't loaded is removed
+        // here. One that is loaded beside this one stays until Jellyfin deletes
+        // it at the next start (they have the same name now): without its
+        // folder, Jellyfin's plugin updates fail until then.
+        private void RemoveOlder(CustomTabsPlugin plugin)
+        {
+            Version? ownVersion = typeof(CustomTabsPlugin).Assembly.GetName().Version;
+            bool loaded = false;
             foreach (LocalPlugin old in m_plugins.Plugins
-                .Where(p => p.Id == plugin.Id && p.Version < ownVersion && p.Manifest.Status != PluginStatus.Deleted
-                    && !string.IsNullOrEmpty(p.Path) && !string.Equals(p.Path.TrimEnd(Path.DirectorySeparatorChar), ownFolder, StringComparison.OrdinalIgnoreCase))
+                .Where(p => p.Id == plugin.Id && p.Version < ownVersion && p.Manifest.Status != PluginStatus.Deleted && !string.IsNullOrEmpty(p.Path))
                 .ToList())
             {
+                if (old.Instance != null)
+                {
+                    loaded = true;
+                    continue;
+                }
+
                 try
                 {
-                    // Removing an active version makes Jellyfin turn off the
-                    // other one, which is this one. So then only its files go.
-                    if (old.Manifest.Status == PluginStatus.Active)
-                    {
-                        Directory.Delete(old.Path, true);
-                    }
-                    else
-                    {
-                        m_plugins.RemovePlugin(old);
-                    }
-
+                    m_plugins.RemovePlugin(old);
                     m_logger.LogInformation("Tabs and Menus: removed {Name} {Version}, an earlier version of this plugin", old.Name, old.Version);
                 }
                 catch (Exception ex)
                 {
                     m_logger.LogWarning(ex, "Tabs and Menus: couldn't remove {Name} {Version}. It's tried again at the next start", old.Name, old.Version);
                 }
+            }
+
+            string marker = Path.Combine(plugin.ConfigurationsPath, "Jellyfin.Plugin.CustomTabs.restarted");
+            try
+            {
+                if (!loaded)
+                {
+                    File.Delete(marker);
+                }
+                else if (File.Exists(marker) && File.ReadAllText(marker) == ownVersion?.ToString())
+                {
+                    m_logger.LogError("Tabs and Menus: an earlier version is still loaded beside this one, so tabs and menus don't work right. Delete its folder from the plugins folder and restart Jellyfin");
+                }
+                else
+                {
+                    File.WriteAllText(marker, ownVersion?.ToString());
+                    _ = RestartOnceAsync();
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                m_logger.LogWarning(ex, "Tabs and Menus: an earlier version is loaded beside this one. Please restart Jellyfin once more");
+            }
+        }
+
+        // Two versions at once answer the same requests, so none is answered and
+        // the web client gets every tab twice. Only a restart unloads the old one.
+        private async Task RestartOnceAsync()
+        {
+            m_logger.LogWarning("Tabs and Menus: Jellyfin loaded an earlier version beside this one. Restarting Jellyfin once to finish the update");
+            try
+            {
+                while (!m_host.CoreStartupHasCompleted)
+                {
+                    await Task.Delay(250, m_stopping.Token).ConfigureAwait(false);
+                }
+
+                await Task.Delay(1000, m_stopping.Token).ConfigureAwait(false);
+                m_system.Restart();
+            }
+            catch (OperationCanceledException)
+            {
+                // Jellyfin is stopping already
             }
         }
 

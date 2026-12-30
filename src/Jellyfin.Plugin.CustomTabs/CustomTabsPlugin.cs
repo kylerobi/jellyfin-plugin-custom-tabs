@@ -82,7 +82,9 @@ public class CustomTabsPlugin : BasePlugin<PluginConfiguration>, IHasPluginConfi
         yield return new PluginPageInfo
         {
             Name = Name,
-            EmbeddedResourcePath = $"{prefix}.Configuration.config.html"
+            EmbeddedResourcePath = $"{prefix}.Configuration.config.html",
+            EnableInMainMenu = true,
+            MenuIcon = "tab"
         };
     }
 }
