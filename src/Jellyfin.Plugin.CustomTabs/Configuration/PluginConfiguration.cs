@@ -68,12 +68,10 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
         public bool FadeInHeader { get; set; } = true;
 
         // Puts the pages of the KyleRobi catalog's plugins under one item that
-        // folds in the Dashboard's menu; with DashboardGroupAll, every plugin's
+        // folds in the Dashboard's menu
         public bool GroupDashboardPages { get; set; } = true;
 
         public string DashboardGroupName { get; set; } = string.Empty;
-
-        public bool DashboardGroupAll { get; set; }
 
         // Per-tab changes to Jellyfin's own tabs (renamed, icon changed or
         // hidden, text hidden), keyed like TabOrder ("stock:<label>")

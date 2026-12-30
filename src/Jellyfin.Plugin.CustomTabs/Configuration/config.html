@@ -183,12 +183,6 @@
                     </label>
                     <div class="fieldDescription checkboxFieldDescription">Gathers the pages of the KyleRobi catalog's plugins under one item in the Plugins part of the Dashboard's menu. Click it to open or close it; it starts closed, and your browser remembers your choice. Only used when there are at least two pages to gather.</div>
                 </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="customTabCheckboxLabel">
-                        <input type="checkbox" class="customTabCheckbox" id="chkDashboardGroupAll" />
-                        <span>Include the pages of all other plugins</span>
-                    </label>
-                </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" style="display:block;" for="txtDashboardGroupName">Name of the item</label>
                     <input type="text" id="txtDashboardGroupName" class="customTabDetailInput" maxlength="60" placeholder="KyleRobi Catalog" />
@@ -429,7 +423,6 @@
                         ShowSettingsLink: document.querySelector('#chkShowSettingsLink').checked,
                         FadeInHeader: document.querySelector('#chkFadeInHeader').checked,
                         GroupDashboardPages: document.querySelector('#chkGroupDashboardPages').checked,
-                        DashboardGroupAll: document.querySelector('#chkDashboardGroupAll').checked,
                         DashboardGroupName: document.querySelector('#txtDashboardGroupName').value.trim(),
                         UserMenu: CustomTabsConfig.menuEditors.user.collect(),
                         LeftMenu: CustomTabsConfig.menuEditors.left.collect(),
@@ -511,7 +504,6 @@
                             document.querySelector('#chkShowSettingsLink').checked = config.ShowSettingsLink !== false;
                             document.querySelector('#chkFadeInHeader').checked = config.FadeInHeader !== false;
                             document.querySelector('#chkGroupDashboardPages').checked = config.GroupDashboardPages !== false;
-                            document.querySelector('#chkDashboardGroupAll').checked = !!config.DashboardGroupAll;
                             document.querySelector('#txtDashboardGroupName').value = config.DashboardGroupName || '';
                             CustomTabsConfig.orderLists.tabs.order = (config.TabOrder || []).slice();
                             CustomTabsConfig.orderLists.icons.order = (config.HeaderIconOrder || []).slice();

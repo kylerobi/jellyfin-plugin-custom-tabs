@@ -206,7 +206,7 @@ There are two ways to use this section:
 
 - **Link to these settings in the user menu** adds a **Tabs and Menus** item to the user menu and to the Admin section of Jellyfin's Settings page. Only administrators see it.
 - **Fade in the header when it has loaded** keeps the tabs and icons hidden until they are all in place, for six seconds at most. It applies to the newer header layout, from a browser's second visit on.
-- **Dashboard menu** puts the pages of the KyleRobi catalog's plugins under one item in the Dashboard's own menu, which opens and closes with a click. It starts closed, and each browser remembers the choice. You can include every other plugin's page too, rename the item, or turn it off.
+- **Dashboard menu** puts the pages of the KyleRobi catalog's plugins under one item in the Dashboard's own menu, which opens and closes with a click. It starts closed, and each browser remembers the choice. You can rename the item or turn it off.
 
 ## Icons and images
 

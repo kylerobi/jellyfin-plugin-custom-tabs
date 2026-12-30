@@ -1643,7 +1643,6 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const group = order.DashboardGroup || order.dashboardGroup;
             this.dashboardGroup = group ? {
                 name: String(group.Name || group.name || '').trim() || 'KyleRobi Catalog',
-                all: !!(group.All || group.all),
                 pages: group.Pages || group.pages || []
             } : null;
             this.headerIconOverrides = {};
@@ -1778,7 +1777,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             let root = list.querySelector('.customTabsDashGroup');
             const links = Array.from(list.querySelectorAll('a[href*="configurationpage"]')).filter((link) => !link.closest('.customTabsDashGroup'));
             const pageOf = (link) => new URLSearchParams((link.getAttribute('href') || '').split('?')[1] || '').get('name') || '';
-            let members = settings ? links.filter((link) => settings.all || settings.pages.indexOf(pageOf(link)) !== -1) : [];
+            let members = settings ? links.filter((link) => settings.pages.indexOf(pageOf(link)) !== -1) : [];
             if (members.length < 2) {
                 members = [];
             }
@@ -1841,20 +1840,17 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const [head, box] = root.children;
             const folded = this.isFolded('dashboard', { StartCollapsed: true });
             const label = head.querySelector('.MuiListItemText-primary') || head.querySelector('.MuiListItemText-root');
-            const signature = JSON.stringify([settings.name, settings.all, folded, members.map((link) => copyOf(link).outerHTML)]);
+            const signature = JSON.stringify([settings.name, folded, members.map((link) => copyOf(link).outerHTML)]);
             if (root.__ctSig === signature) {
                 return;
             }
             root.__ctSig = signature;
             label.textContent = settings.name;
-            // The catalog's logo, in the menu's own icon colour and size. With
-            // every plugin's pages in it, it's no longer only the catalog.
+            // The catalog's logo, in the menu's own icon colour and size
             const icon = head.querySelector('.MuiListItemIcon-root');
             if (icon) {
-                icon.innerHTML = settings.all
-                    ? '<span class="material-icons widgets" aria-hidden="true"></span>'
-                    : '<svg viewBox="179 160 680 680" style="width:1.5rem;height:1.5rem" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">'
-                        + '<path stroke-width="112" d="M325 270V730M660 270L455 500L660 730"/><path fill="currentColor" stroke-width="40" d="M668 445V555L750 500Z"/></svg>';
+                icon.innerHTML = '<svg viewBox="179 160 680 680" style="width:1.5rem;height:1.5rem" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">'
+                    + '<path stroke-width="112" d="M325 270V730M660 270L455 500L660 730"/><path fill="currentColor" stroke-width="40" d="M668 445V555L750 500Z"/></svg>';
             }
             box.setAttribute('aria-label', settings.name);
             box.hidden = folded;
