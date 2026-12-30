@@ -2940,12 +2940,14 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // Another plugin can ask for a section of its own for its links
                 const marked = link.closest('[data-menu-section]');
                 const section = marked ? marked.getAttribute('data-menu-section').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+                const titled = section && link.closest('[data-menu-title]');
+                const title = (titled && titled.getAttribute('data-menu-title').replace(/\s+/g, ' ').trim().slice(0, 60)) || section;
                 const nested = !!section && !!link.closest('[data-menu-nested]');
                 const iconFrom = nested && link.closest('[data-menu-icon]');
                 const icon = iconFrom && /^[a-z0-9_]{1,64}$/.test(iconFrom.getAttribute('data-menu-icon')) ? iconFrom.getAttribute('data-menu-icon') : '';
                 return label && {
                     link: link, key: 'stock:' + label.toLowerCase(), label: label,
-                    group: section ? 'links' : this.leftMenuGroup(link, label), section: section, nested: nested, icon: icon,
+                    group: section ? 'links' : this.leftMenuGroup(link, label), section: section, title: title, nested: nested, icon: icon,
                     folded: nested && !!link.closest('[data-menu-folded]')
                 };
             }).filter((source) => {
@@ -3070,10 +3072,32 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 home.entries[source.server ? 'unshift' : 'push']({ key: key, source: source, item: items[key] });
             }));
 
+            this.followMarks(layout);
             layout.forEach((part) => {
                 part.entries = part.entries.filter((e) => !(e.item && e.item.Hidden));
             });
             return layout.filter((part) => part.entries.length);
+        },
+
+        // A section with only the links another plugin asked to have together
+        // follows that plugin: its name, icon and folding are set there. The
+        // administrator chooses its place and the order of its entries. Links
+        // spread over sections: only the one with most of them follows.
+        followMarks: function(layout) {
+            const marked = (part, name) => part.entries.filter((e) => e.source && e.source.section === name);
+            new Set(layout.flatMap((part) => part.entries.map((e) => (e.source && e.source.section) || ''))).forEach((name) => {
+                if (!name) {
+                    return;
+                }
+                const most = Math.max(...layout.map((part) => marked(part, name).length));
+                const part = layout.find((p) => marked(p, name).length === most);
+                if (part.entries.length === most) {
+                    const source = part.entries[0].source;
+                    part.section = Object.assign({}, part.section, {
+                        Title: source.title, Collapsible: true, StartCollapsed: !!source.folded, Nested: source.nested, Icon: source.icon, ImageUrl: '', TintImage: false
+                    });
+                }
+            });
         },
 
         // Where links go that ask for a section of their own: with the others
@@ -3081,14 +3105,14 @@ if (typeof window.customTabsPlugin == 'undefined') {
         // in front of the account and administrator entries. A nested one is an
         // entry itself, and goes below Home and Favorites.
         markedLeftSection: function(layout, source) {
-            const title = source.section;
-            const found = layout.find((part) => part.entries.some((e) => e.source && e.source.section === title))
-                || layout.find((part) => part.section.Title.trim().toLowerCase() === title.toLowerCase());
+            const title = source.title;
+            const found = layout.find((part) => part.entries.some((e) => e.source && e.source.section === source.section))
+                || layout.find((part) => [title, source.section].some((name) => part.section.Title.trim().toLowerCase() === name.toLowerCase()));
             if (found) {
                 return found;
             }
             const part = {
-                section: { Id: 'added ' + title.toLowerCase(), Title: title, Collapsible: true, StartCollapsed: !!source.folded, Nested: source.nested, Icon: source.icon, ImageUrl: '', Keys: [] },
+                section: { Id: 'added ' + source.section.toLowerCase(), Title: title, Collapsible: true, StartCollapsed: !!source.folded, Nested: source.nested, Icon: source.icon, ImageUrl: '', Keys: [] },
                 entries: []
             };
             const main = source.nested ? layout.findIndex((p) => p.entries.some((e) => e.source && e.source.group === 'main' && !e.source.server)) : -1;
@@ -3369,9 +3393,18 @@ if (typeof window.customTabsPlugin == 'undefined') {
                         sections[groups.indexOf(s.group)].push(known[s.key]);
                     }
                     if (s.section) {
-                        Object.assign(known[s.key], { section: s.section, nested: s.nested || undefined, icon: s.icon || undefined, folded: s.folded || undefined });
+                        Object.assign(known[s.key], { section: s.section, title: s.title !== s.section ? s.title : undefined, nested: s.nested || undefined, icon: s.icon || undefined, folded: s.folded || undefined });
                     }
                 });
+                // A plugin that lists fewer of its links than before
+                if (sources.some((s) => s.section)) {
+                    const here = new Set(sources.map((s) => s.key));
+                    sections.forEach((s) => s.forEach((e) => {
+                        if (e.section) {
+                            e.gone = !here.has(e.key) || undefined;
+                        }
+                    }));
+                }
                 const json = JSON.stringify({ sections: sections });
                 if (json !== stored) {
                     window.localStorage.setItem('customTabs.leftMenu', json);

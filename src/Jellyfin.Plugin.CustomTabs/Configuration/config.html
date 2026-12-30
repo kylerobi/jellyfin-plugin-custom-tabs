@@ -102,37 +102,6 @@
                     <button id="btnAddLeftMenuLink" is="emby-button" type="button" class="emby-button raised"><span>Add link</span></button>
                     <button id="btnResetLeftMenu" is="emby-button" type="button" class="emby-button raised"><span>Reset to default sections</span></button>
                 </div>
-                <!-- Network Pages' own settings, edited here. It looks for this id to know that this page has them. -->
-                <div id="networkPagesMenu" hidden style="margin-top:2.5em;scroll-margin-top:5em;">
-                    <h2 class="sectionTitle">Networks in the left menu</h2>
-                    <p style="margin-top:0;">From the Network Pages plugin. <a is="emby-linkbutton" class="button-link" href="#/configurationpage?name=Network%20Pages">Choose the networks and their order</a></p>
-                    <div class="checkboxContainer">
-                        <label class="customTabCheckboxLabel">
-                            <input type="checkbox" class="customTabCheckbox" id="chkNetworksShowInMenu" />
-                            <span>Show networks in the left menu</span>
-                        </label>
-                    </div>
-                    <div id="networksMenuMore">
-                        <div class="inputContainer">
-                            <label class="inputLabel inputLabelUnfocused" style="display:block;" for="txtNetworksMenuTitle">Heading</label>
-                            <input type="text" id="txtNetworksMenuTitle" class="customTabDetailInput" maxlength="40" placeholder="Networks" autocomplete="off" />
-                            <div class="fieldDescription">While <b>Edit the left menu</b> is on, the heading of the networks' section above is used instead.</div>
-                        </div>
-                        <div class="inputContainer">
-                            <label class="inputLabel inputLabelUnfocused" style="display:block;" for="txtNetworksMenuCount">How many networks to list</label>
-                            <input type="text" inputmode="numeric" id="txtNetworksMenuCount" class="customTabDetailInput" maxlength="3" autocomplete="off" />
-                            <div class="fieldDescription">From 0 to 50, besides the link to all networks.</div>
-                        </div>
-                        <div class="checkboxContainer">
-                            <label class="customTabCheckboxLabel">
-                                <input type="checkbox" class="customTabCheckbox" id="chkNetworksNested" />
-                                <span>Put the networks under one entry</span>
-                            </label>
-                            <div class="fieldDescription">The menu shows one entry with the heading as its name, and people click it to open or close the list. While <b>Edit the left menu</b> is on, the choice in the networks' section above is used instead.</div>
-                        </div>
-                    </div>
-                    <p id="networksMenuProblem" role="alert" style="color:#ff8a80;" hidden>The networks' settings couldn't be saved. The rest was. Try again, or refresh this page.</p>
-                </div>
             </div>
             <div class="customTabOrderSection" data-section="menu-links">
                 <h2 class="sectionTitle">Menu links</h2>
@@ -473,9 +442,6 @@
 
                     window.ApiClient.updatePluginConfiguration(CustomTabsConfig.pluginId, config)
                         .then(function (result) {
-                            return CustomTabsConfig.saveNetworks().then(function () { return result; });
-                        })
-                        .then(function (result) {
                             Dashboard.processPluginConfigurationUpdateResult(result);
                             if (window.__customMenuLinks && window.__customMenuLinks.refresh) {
                                 window.__customMenuLinks.refresh();
@@ -493,7 +459,6 @@
                 },
                 loadConfig: function () {
                     Dashboard.showLoadingMsg();
-                    const networksLoaded = CustomTabsConfig.loadNetworks();
                     Promise.all([
                         window.ApiClient.getPluginConfiguration(CustomTabsConfig.pluginId),
                         CustomTabsConfig.loadLibraryNames()
@@ -556,7 +521,7 @@
                             CustomTabsConfig.loading = false;
                             CustomTabsConfig.renderOrderList();
                             CustomTabsConfig.menuEditors.left.load(config.LeftMenu);
-                            return networksLoaded.then(CustomTabsConfig.openLinkedSection);
+                            CustomTabsConfig.openLinkedSection();
                         })
                         .catch(function (error) {
                             console.error(error);
@@ -1773,89 +1738,10 @@
                     Dashboard.alert('Nothing is saved yet. Check ' + (bad.Name.trim() ? 'the link "' + bad.Name.trim() + '"' : 'the link without a name') + ': ' + CustomTabsConfig.menuLinkProblem(bad));
                     return false;
                 },
-                // --- Networks in the left menu -----------------------------
-                // A few settings of the Network Pages plugin. They stay in that
-                // plugin's settings, which also hold keys, so only what was
-                // changed here is written, into a copy that was just read.
-                networkPagesId: 'c22e8b9d-6165-4acf-9e3e-a814915ccba3',
-                networks: null,
-                networksFields: function () {
-                    const typed = document.querySelector('#txtNetworksMenuCount').value.trim();
-                    return {
-                        ShowInMenu: document.querySelector('#chkNetworksShowInMenu').checked,
-                        MenuTitle: document.querySelector('#txtNetworksMenuTitle').value.trim(),
-                        MenuCount: /^\d+$/.test(typed) ? Math.min(50, parseInt(typed, 10)) : CustomTabsConfig.networks.MenuCount,
-                        MenuNested: document.querySelector('#chkNetworksNested').checked
-                    };
-                },
-                showNetworks: function (config) {
-                    CustomTabsConfig.networks = {
-                        ShowInMenu: config.ShowInMenu !== false,
-                        MenuTitle: config.MenuTitle || '',
-                        MenuCount: typeof config.MenuCount === 'number' ? config.MenuCount : 8,
-                        MenuNested: config.MenuNested !== false
-                    };
-                    const show = document.querySelector('#chkNetworksShowInMenu');
-                    show.checked = CustomTabsConfig.networks.ShowInMenu;
-                    document.querySelector('#txtNetworksMenuTitle').value = CustomTabsConfig.networks.MenuTitle;
-                    document.querySelector('#txtNetworksMenuCount').value = CustomTabsConfig.networks.MenuCount;
-                    document.querySelector('#chkNetworksNested').checked = CustomTabsConfig.networks.MenuNested;
-                    const more = document.querySelector('#networksMenuMore');
-                    more.hidden = !show.checked;
-                    show.onchange = function () { more.hidden = !show.checked; };
-                },
-                loadNetworks: function () {
-                    const part = document.querySelector('#networkPagesMenu');
-                    document.querySelector('#networksMenuProblem').hidden = true;
-                    return window.ApiClient.getJSON(window.ApiClient.getUrl('Plugins')).then(function (plugins) {
-                        const id = CustomTabsConfig.networkPagesId.replace(/-/g, '');
-                        const active = plugins.some(function (p) {
-                            return String(p.Id).replace(/-/g, '').toLowerCase() === id && p.Status === 'Active';
-                        });
-                        return active ? window.ApiClient.getPluginConfiguration(CustomTabsConfig.networkPagesId) : null;
-                    }).then(function (config) {
-                        CustomTabsConfig.networks = null;
-                        if (config) {
-                            CustomTabsConfig.showNetworks(config);
-                        }
-                        part.hidden = !config;
-                    }).catch(function (error) {
-                        console.error(error);
-                        CustomTabsConfig.networks = null;
-                        part.hidden = true;
-                    });
-                },
-                saveNetworks: function () {
-                    const before = CustomTabsConfig.networks;
-                    if (!before) {
-                        return Promise.resolve();
-                    }
-                    const now = CustomTabsConfig.networksFields();
-                    const changed = Object.keys(now).filter(function (key) { return now[key] !== before[key]; });
-                    const problem = document.querySelector('#networksMenuProblem');
-                    problem.hidden = true;
-                    if (!changed.length) {
-                        CustomTabsConfig.showNetworks(before);
-                        return Promise.resolve();
-                    }
-                    return window.ApiClient.getPluginConfiguration(CustomTabsConfig.networkPagesId).then(function (config) {
-                        changed.forEach(function (key) { config[key] = now[key]; });
-                        return window.ApiClient.updatePluginConfiguration(CustomTabsConfig.networkPagesId, config).then(function () {
-                            CustomTabsConfig.showNetworks(config);
-                        });
-                    }).catch(function (error) {
-                        console.error(error);
-                        problem.hidden = false;
-                        CustomTabsConfig.showSection('left-menu');
-                        problem.scrollIntoView({ block: 'center' });
-                    });
-                },
-                // Network Pages links here with &section=networks
+                // Other plugins link here with &section=left (earlier: networks)
                 openLinkedSection: function () {
-                    const part = document.querySelector('#networkPagesMenu');
-                    if (/[?&]section=networks(&|$)/.test(window.location.hash) && !part.hidden) {
+                    if (/[?&]section=(left|networks)(&|$)/.test(window.location.hash)) {
                         CustomTabsConfig.showSection('left-menu');
-                        part.scrollIntoView({ block: 'start' });
                     }
                 },
                 // Other authors' plugins that do nothing but add menu links. Their
@@ -2119,7 +2005,7 @@
                         splitMarked: function (seen) {
                             const marked = [];
                             const rest = seen.map(function (section) {
-                                return section.filter(function (e) { if (e.section) { marked.push(e); } return !e.section; });
+                                return section.filter(function (e) { if (e.section && !e.gone) { marked.push(e); } return !e.section; });
                             });
                             return {
                                 rest: rest,
@@ -2130,9 +2016,9 @@
                                         if (sections.some(function (s) { return s.keys.indexOf(e.key) !== -1; })) { return; }
                                         let home = sections.find(function (s) {
                                             return marked.some(function (m) { return m.section === e.section && s.keys.indexOf(m.key) !== -1; });
-                                        }) || sections.find(function (s) { return (s.title || '').trim().toLowerCase() === e.section.toLowerCase(); });
+                                        }) || sections.find(function (s) { return [e.section, e.title || e.section].some(function (n) { return (s.title || '').trim().toLowerCase() === n.toLowerCase(); }); });
                                         if (!home) {
-                                            home = { id: CustomTabsConfig.newId(), title: e.section, fold: true, foldStart: !!e.folded, nested: !!e.nested, Icon: e.icon || '', keys: [] };
+                                            home = { id: CustomTabsConfig.newId(), title: e.title || e.section, fold: true, foldStart: !!e.folded, nested: !!e.nested, Icon: e.icon || '', keys: [] };
                                             // one that is an entry itself goes below Home
                                             const main = e.nested ? sections.findIndex(function (s) { return s.keys.indexOf('stock:home') !== -1; }) : -1;
                                             const at = main !== -1 ? main + 1 : sections.findIndex(function (s) { return s.keys.some(function (k) { return /^stock:(dashboard|metadata manager|settings|sign out)$/.test(k); }); });
@@ -2142,6 +2028,24 @@
                                     });
                                 }
                             };
+                        },
+                        // The section that holds only links another plugin asked
+                        // to have together: their name and look come from there.
+                        // Same rule as followMarks in addCustomTabs.js.
+                        markOf: function (section) {
+                            const marks = {};
+                            const known = {};
+                            ed.seen().forEach(function (s) { s.forEach(function (e) { known[e.key] = e; if (e.section && !e.gone) { marks[e.key] = e; } }); });
+                            const own = section.keys.filter(function (k) { return !(known[k] && known[k].gone); });
+                            const mark = own.length && marks[own[0]];
+                            if (!mark || own.some(function (k) { return !marks[k] || marks[k].section !== mark.section; })) { return null; }
+                            const count = function (s) { return s.keys.filter(function (k) { return marks[k] && marks[k].section === mark.section; }).length; };
+                            const most = Math.max.apply(null, ed.menu.sections.map(count));
+                            return ed.menu.sections.find(function (s) { return count(s) === most; }) === section ? mark : null;
+                        },
+                        // No longer in the menu: the other plugin lists fewer links now
+                        gone: function (key) {
+                            return ed.seen().some(function (s) { return s.some(function (e) { return e.key === key && e.gone; }); });
                         },
                         mergeSeen: function () {
                             const um = ed.menu;
@@ -2186,7 +2090,8 @@
                             if (si === -1) { return; }
                             const keys = sections[si].keys;
                             const i = keys.indexOf(key);
-                            const j = i + step;
+                            let j = i + step;
+                            while (keys[j] !== undefined && ed.gone(keys[j])) { j += step; }
                             if (j >= 0 && j < keys.length) {
                                 keys.splice(i, 1);
                                 keys.splice(j, 0, key);
@@ -2214,6 +2119,10 @@
                                 card.className = 'customTabCard';
                                 const head = document.createElement('div');
                                 head.className = 'customTabCardHeader';
+                                const mark = ed.markOf(section);
+                                if (mark) {
+                                    Object.assign(section, { title: mark.title || mark.section, fold: true, foldStart: !!mark.folded, nested: !!mark.nested, Icon: mark.icon || '', ImageUrl: '', TintImage: false });
+                                }
                                 const title = CustomTabsConfig.umInput(section.title, 'Section ' + (si + 1) + ' heading (optional)', function (v) { section.title = v; showFoldHint(); });
                                 title.setAttribute('aria-label', 'Heading of section ' + (si + 1));
                                 const fold = document.createElement('select');
@@ -2253,6 +2162,13 @@
                                     look.style.display = section.nested ? '' : 'none';
                                 };
                                 showFoldHint();
+                                if (mark) {
+                                    title.disabled = true;
+                                    fold.style.display = 'none';
+                                    look.style.display = 'none';
+                                    foldHint.textContent = 'The plugin that adds this section sets its name, its icon and how many entries it has.';
+                                    foldHint.style.display = '';
+                                }
                                 const actions = document.createElement('div');
                                 actions.style.cssText = 'display:flex;gap:.4em;align-items:center;';
                                 title.style.flex = '1 1 14em';
@@ -2270,12 +2186,14 @@
                                         um.sections.splice(si, 1);
                                         ed.render();
                                     }));
+                                if (mark) { actions.lastChild.remove(); }
                                 head.append(title, actions);
                                 card.append(head, foldHint, look);
 
                                 const list = document.createElement('ol');
                                 list.className = 'customTabOrderList';
                                 section.keys.forEach(function (key, i) {
+                                    if (ed.gone(key)) { return; }
                                     list.appendChild(ed.row(key, section, i));
                                     if (um.expanded.indexOf(key) !== -1) {
                                         list.appendChild(ed.details(key));
@@ -2408,7 +2326,7 @@
                             const custom = [];
                             um.sections.forEach(function (s) { s.keys.forEach(function (k) { if (k.indexOf('custom:') === 0) { custom.push(k); } }); });
                             const known = seen.slice();
-                            um.sections.forEach(function (s) { known.push(s.keys.filter(function (k) { return k.indexOf('custom:') !== 0 && split.keys.indexOf(k) === -1; }).map(function (k) { return { key: k, label: ed.label(k) }; })); });
+                            um.sections.forEach(function (s) { known.push(s.keys.filter(function (k) { return k.indexOf('custom:') !== 0 && split.keys.indexOf(k) === -1 && !ed.gone(k); }).map(function (k) { return { key: k, label: ed.label(k) }; })); });
                             um.sections = ed.defaults(known);
                             split.place();
                             if (custom.length) {
