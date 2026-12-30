@@ -143,6 +143,26 @@
                     <div class="fieldDescription checkboxFieldDescription">Keeps the header's tabs and icons hidden while the page loads and shows them together once they are all in place, so the header doesn't change in steps. The logo stays visible, with the server's remembered name in place of Jellyfin's stock "Jellyfin" while it loads, and its picture waits for your custom CSS so the stock logo never shows first. Shown after at most six seconds even if something is slow. Applies to the newer header layout, from a browser's second visit on.</div>
                 </div>
             </div>
+            <div data-section="general" style="margin-top:2.5em;">
+                <h2 class="sectionTitle">Dashboard menu</h2>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="customTabCheckboxLabel">
+                        <input type="checkbox" class="customTabCheckbox" id="chkGroupDashboardPages" checked />
+                        <span>Put the plugins' pages under one item that folds</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Gathers the pages of the KyleRobi catalog's plugins under one item in the Plugins part of the Dashboard's menu. Click it to open or close it; it starts closed, and your browser remembers your choice. Only used when there are at least two pages to gather.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="customTabCheckboxLabel">
+                        <input type="checkbox" class="customTabCheckbox" id="chkDashboardGroupAll" />
+                        <span>Include the pages of all other plugins</span>
+                    </label>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" style="display:block;" for="txtDashboardGroupName">Name of the item</label>
+                    <input type="text" id="txtDashboardGroupName" class="customTabDetailInput" maxlength="60" placeholder="KyleRobi Catalog" />
+                </div>
+            </div>
             <div class="customTabSaveBar">
                 <button id="saveConfig" is="emby-button" type="submit" class="emby-button raised button-submit block">
                     <span>Save</span>
@@ -366,6 +386,9 @@
                         Tabs: [],
                         ShowSettingsLink: document.querySelector('#chkShowSettingsLink').checked,
                         FadeInHeader: document.querySelector('#chkFadeInHeader').checked,
+                        GroupDashboardPages: document.querySelector('#chkGroupDashboardPages').checked,
+                        DashboardGroupAll: document.querySelector('#chkDashboardGroupAll').checked,
+                        DashboardGroupName: document.querySelector('#txtDashboardGroupName').value.trim(),
                         UserMenu: CustomTabsConfig.menuEditors.user.collect(),
                         LeftMenu: CustomTabsConfig.menuEditors.left.collect(),
                         MenuLinks: CustomTabsConfig.menuLinks.map(function (l) {
@@ -441,6 +464,9 @@
                             CustomTabsConfig.stockNames = ['Home', 'Favorites'].concat(results[1]);
                             document.querySelector('#chkShowSettingsLink').checked = config.ShowSettingsLink !== false;
                             document.querySelector('#chkFadeInHeader').checked = config.FadeInHeader !== false;
+                            document.querySelector('#chkGroupDashboardPages').checked = config.GroupDashboardPages !== false;
+                            document.querySelector('#chkDashboardGroupAll').checked = !!config.DashboardGroupAll;
+                            document.querySelector('#txtDashboardGroupName').value = config.DashboardGroupName || '';
                             CustomTabsConfig.orderLists.tabs.order = (config.TabOrder || []).slice();
                             CustomTabsConfig.orderLists.icons.order = (config.HeaderIconOrder || []).slice();
                             CustomTabsConfig.orderLists.tabs.hidden = (config.HiddenTabs || []).map(function (k) { return String(k).toLowerCase(); });

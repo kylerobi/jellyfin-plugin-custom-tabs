@@ -1640,6 +1640,12 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.showSettingsLink = showLink !== false;
             const fade = order.FadeInHeader !== undefined ? order.FadeInHeader : order.fadeInHeader;
             this.fadeInHeader = fade !== false;
+            const group = order.DashboardGroup || order.dashboardGroup;
+            this.dashboardGroup = group ? {
+                name: String(group.Name || group.name || '').trim() || 'KyleRobi Catalog',
+                all: !!(group.All || group.all),
+                pages: group.Pages || group.pages || []
+            } : null;
             this.headerIconOverrides = {};
             const iconOverrides = order.HeaderIconOverrides || order.headerIconOverrides;
             (Array.isArray(iconOverrides) ? iconOverrides : []).forEach((o) => {
@@ -1708,6 +1714,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     // Right away, before the new toolbar or menu is painted
                     this.followToolbar();
                     this.ensureLeftMenus();
+                    this.ensureDashboardGroup();
                     if (pending) {
                         return;
                     }
@@ -1727,6 +1734,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
 
             this.ensureLeftMenus();
+            this.ensureDashboardGroup();
             this.ensureUserMenuIcons();
             this.ensureUserMenuTabs();
             // With the whole menu edited, the layout below decides the order
@@ -1746,6 +1754,129 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.ensureUserMenuSettingsLink();
             this.ensurePreferencesSettingsLink();
             this.ensureUserMenuLayout();
+        },
+
+        // The Dashboard's menu lists every plugin's page. Those of the
+        // catalog's plugins go under one item that folds. Jellyfin's own
+        // links are only hidden; the copies here click them.
+        ensureDashboardGroup: function() {
+            const list = document.querySelector('ul[aria-labelledby="plugins-subheader"]');
+            if (!list) {
+                return;
+            }
+            if (this.dashboardList !== list) {
+                this.dashboardList = list;
+                if (this.dashboardObserver) {
+                    this.dashboardObserver.disconnect();
+                }
+                // Jellyfin rewrites a link's classes when its page opens
+                this.dashboardObserver = new MutationObserver(() => this.ensureDashboardGroup());
+                this.dashboardObserver.observe(list, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'href'] });
+            }
+
+            const settings = this.isAuthenticated() ? this.dashboardGroup : null;
+            let root = list.querySelector('.customTabsDashGroup');
+            const links = Array.from(list.querySelectorAll('a[href*="configurationpage"]')).filter((link) => !link.closest('.customTabsDashGroup'));
+            const pageOf = (link) => new URLSearchParams((link.getAttribute('href') || '').split('?')[1] || '').get('name') || '';
+            let members = settings ? links.filter((link) => settings.all || settings.pages.indexOf(pageOf(link)) !== -1) : [];
+            if (members.length < 2) {
+                members = [];
+            }
+            links.forEach((link) => {
+                const grouped = members.indexOf(link) !== -1;
+                if (link.classList.contains('customTabsGrouped') !== grouped) {
+                    link.classList.toggle('customTabsGrouped', grouped);
+                }
+            });
+            if (!members.length) {
+                if (root) {
+                    root.remove();
+                }
+                return;
+            }
+
+            this.ensureIconStyles();
+            const copyOf = (link) => {
+                const copy = link.cloneNode(true);
+                copy.classList.remove('customTabsGrouped', 'Mui-focusVisible');
+                copy.removeAttribute('id');
+                copy.querySelectorAll('.MuiTouchRipple-root').forEach((el) => el.remove());
+                return copy;
+            };
+            if (!root) {
+                root = document.createElement('li');
+                root.className = 'customTabsDashGroup';
+                root.style.listStyle = 'none';
+                const look = copyOf(members[0]);
+                const head = document.createElement('div');
+                head.className = look.className;
+                head.classList.remove('Mui-selected');
+                head.setAttribute('role', 'button');
+                head.setAttribute('tabindex', '0');
+                head.append(...look.childNodes);
+                const icon = head.querySelector('.MuiListItemIcon-root');
+                if (icon) {
+                    icon.innerHTML = '<span class="material-icons widgets" aria-hidden="true"></span>';
+                }
+                const arrow = document.createElement('span');
+                arrow.setAttribute('aria-hidden', 'true');
+                head.appendChild(arrow);
+                const toggle = () => {
+                    this.setFolded('dashboard', !this.isFolded('dashboard', { StartCollapsed: true }));
+                    this.ensureDashboardGroup();
+                };
+                head.addEventListener('click', (e) => {
+                    // On phones Jellyfin closes the menu on any click it hears of
+                    e.stopPropagation();
+                    toggle();
+                });
+                head.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggle();
+                    }
+                });
+                const box = document.createElement('div');
+                box.setAttribute('role', 'group');
+                root.append(head, box);
+                list.appendChild(root);
+            }
+
+            const [head, box] = root.children;
+            const folded = this.isFolded('dashboard', { StartCollapsed: true });
+            const label = head.querySelector('.MuiListItemText-primary') || head.querySelector('.MuiListItemText-root');
+            const signature = JSON.stringify([settings.name, folded, members.map((link) => copyOf(link).outerHTML)]);
+            if (root.__ctSig === signature) {
+                return;
+            }
+            root.__ctSig = signature;
+            label.textContent = settings.name;
+            box.setAttribute('aria-label', settings.name);
+            box.hidden = folded;
+            head.setAttribute('aria-expanded', String(!folded));
+            head.lastElementChild.className = 'material-icons ' + (folded ? 'expand_more' : 'expand_less');
+            // Closed, it shows that the open page is one of its own
+            head.classList.toggle('Mui-selected', folded && members.some((link) => link.classList.contains('Mui-selected')));
+
+            const focused = Array.from(box.children).indexOf(document.activeElement);
+            box.replaceChildren(...members.map((link) => {
+                const copy = copyOf(link);
+                copy.addEventListener('click', (e) => {
+                    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+                        return; // a new tab or window, as with any link
+                    }
+                    const own = links.find((el) => el === link && el.isConnected)
+                        || Array.from(list.querySelectorAll('a.customTabsGrouped')).find((el) => el.getAttribute('href') === copy.getAttribute('href'));
+                    if (own) {
+                        e.preventDefault();
+                        own.click();
+                    }
+                });
+                return copy;
+            }));
+            if (focused !== -1 && box.children[focused]) {
+                box.children[focused].focus();
+            }
         },
 
         // A button moved to the user menu stays in the header out of sight. Its
@@ -3497,7 +3628,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // Jellyfin Enhanced gives its header buttons a display of their own, by
                 // id and with !important, which brought switched-off icons back. The
                 // :not(#...) matches everything and only makes this rule the stronger one
-                + '.customTabsHidden:not(#customTabs):not(#customTabs),.customTabsIconReplaced:not(#customTabs):not(#customTabs),.customTabsEmptyWrapper,.customTabsMenuHidden,.customTabsMenuDup{display:none !important;}'
+                + '.customTabsHidden:not(#customTabs):not(#customTabs),.customTabsGrouped:not(#customTabs):not(#customTabs),.customTabsIconReplaced:not(#customTabs):not(#customTabs),.customTabsEmptyWrapper,.customTabsMenuHidden,.customTabsMenuDup{display:none !important;}'
                 // Folded entries keep their width: the menu would change size
                 // with every click, and the user menu grow off the screen
                 + '.customTabsMenuFolded,.customTabsLeftMenu .customTabsFoldClosed>:not(.customTabsFoldHead){visibility:hidden !important;'
@@ -3529,6 +3660,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + '.customTabsLeftHeadingPlain{padding:12px 16px 4px;font-size:.875rem;opacity:.7;list-style:none;}'
                 + '.customTabsIconOnly{margin-left:0 !important;margin-right:0 !important;}'
                 + '.customTabsOverrideIcon.material-icons{font-size:20px;}'
+                // The Dashboard menu's folding item, like Jellyfin's Libraries there
+                + '.customTabsDashGroup>[aria-expanded] .material-icons{font-size:1.5rem;}'
+                + '.customTabsDashGroup>[role="group"][hidden]{display:none !important;}'
+                + '.customTabsDashGroup>[role="group"]>a{padding-inline-start:32px;}'
                 // Another icon in one of Jellyfin's (or a plugin's) header buttons
                 + '.MuiIconButton-root .customTabsHeaderIcon.material-icons{font-size:1.5rem;}'
                 + '.customTabsHeaderIcon.customTabImage{height:1.5rem;max-width:3rem;display:block;}'

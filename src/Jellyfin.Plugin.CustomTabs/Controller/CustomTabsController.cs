@@ -2,6 +2,7 @@
 using Jellyfin.Plugin.CustomTabs.Configuration;
 using Jellyfin.Plugin.CustomTabs.Helpers;
 using Jellyfin.Plugin.CustomTabs.Services;
+using MediaBrowser.Common.Plugins;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -12,6 +13,13 @@ namespace Jellyfin.Plugin.CustomTabs.Controller
     [Route("[controller]")]
     public class CustomTabsController : ControllerBase
     {
+        private readonly IPluginManager m_plugins;
+
+        public CustomTabsController(IPluginManager plugins)
+        {
+            m_plugins = plugins;
+        }
+
         [Authorize]
         [HttpGet("Config")]
         public ActionResult<TabConfig[]> GetTabConfigs()
@@ -37,6 +45,14 @@ namespace Jellyfin.Plugin.CustomTabs.Controller
                 HeaderIconOverrides = config.HeaderIconOverrides,
                 ShowSettingsLink = config.ShowSettingsLink,
                 FadeInHeader = config.FadeInHeader,
+                DashboardGroup = config.GroupDashboardPages && User.IsInRole("Administrator")
+                    ? new
+                    {
+                        Name = config.DashboardGroupName,
+                        All = config.DashboardGroupAll,
+                        Pages = CatalogPlugins.PageNames(m_plugins)
+                    }
+                    : null,
                 UserMenu = ForCurrentUser(config.UserMenu),
                 LeftMenu = ForCurrentUser(config.LeftMenu)
             });
