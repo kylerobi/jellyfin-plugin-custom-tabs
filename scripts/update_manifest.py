@@ -15,7 +15,7 @@ import re
 GUID = "fbacd0b6-fd46-4a05-b0a4-2045d6a135b0"
 DETAILS = {
     "name": "Tabs and Menus",
-    "description": "Add your own tabs and menu links to the Jellyfin web client, and arrange its tabs, header icons, left menu and user menu. Previously called Custom Tabs, and includes Custom Menu Links. Tabs require the File Transformation plugin.",
+    "description": "Add your own tabs and menu links to the Jellyfin web client, and arrange its tabs, header icons, left menu and user menu. Previously called Custom Tabs, and includes Custom Menu Links.",
     "overview": "Add tabs and menu links, and arrange the menus of the Jellyfin web client."
 }
 

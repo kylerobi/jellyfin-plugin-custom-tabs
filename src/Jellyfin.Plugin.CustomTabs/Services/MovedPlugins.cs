@@ -113,7 +113,7 @@ namespace Jellyfin.Plugin.CustomTabs.Services
 
             foreach (LocalPlugin old in m_plugins.Plugins
                 .Where(p => p.Id == plugin.Id && p.Version < ownVersion
-                    && (p.Name == CustomTabsPlugin.OldName || p.Manifest.Status == PluginStatus.Superseded)
+                    && (p.Name == CustomTabsPlugin.OldName || p.Manifest.Status.ToString() is "Superseded" or "Superceded")
                     && !string.IsNullOrEmpty(p.Path) && !string.Equals(p.Path.TrimEnd(Path.DirectorySeparatorChar), ownFolder, StringComparison.OrdinalIgnoreCase))
                 .ToList())
             {
