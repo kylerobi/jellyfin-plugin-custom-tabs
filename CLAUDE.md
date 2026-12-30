@@ -56,6 +56,8 @@ To install a test build by hand:
 - The Dashboard menu's folding item (`ensureDashboardGroup`): the pages belong to plugins whose `owner` is `kylerobi` or whose id is in `Helpers/CatalogPlugins.cs`; add a new plugin's id there. Jellyfin's links are only hidden, copies click them. Clicks on the item itself must not reach Jellyfin, or its phone menu closes. The page list goes to administrators only.
 - Without File Transformation, `MenuLinksHook` puts the same patches (`TransformationPatches`) into `index.html` and the classic home page's chunk itself. `StartupService.Registered` says which of the two does it; never both.
 - The other plugins of the catalog ask for this one: `docs/needs-tabs-and-menus.html` is the notice at the top of their settings pages (install, replace Custom Tabs, turn on, or restart). Change it here first, then copy it to them. It asks and never blocks. `first` in it is the first version called Tabs and Menus.
+- `Helpers/SettingsFile.cs` reads and writes the settings instead of Jellyfin, whose shared serializer fails when two versions of a plugin are loaded at once and leaves the file empty. It writes a new file first and then swaps it in, and keeps copies of earlier settings (`.bak`, `.bak2`) that it uses when the file can't be read. Keep that, and test with two active versions in the plugins folder.
+- The Dashboard item's icon is the catalog's logo, drawn in `currentColor`; with `DashboardGroupAll` it is a general icon.
 - Test updates by really installing over the released versions, and restart twice.
 
 ## Checking compatibility

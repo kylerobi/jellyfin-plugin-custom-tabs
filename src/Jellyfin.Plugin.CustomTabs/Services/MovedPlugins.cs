@@ -73,6 +73,11 @@ namespace Jellyfin.Plugin.CustomTabs.Services
                 return Task.CompletedTask;
             }
 
+            if (plugin.SettingsProblem != null)
+            {
+                m_logger.LogError("Tabs and Menus: {Message}", plugin.SettingsProblem);
+            }
+
             plugin.Moved.Messages.ForEach(message => m_logger.LogInformation("Tabs and Menus: {Message}", message));
             plugin.Moved.Problems.ForEach(message => m_logger.LogWarning("Tabs and Menus: {Message}", message));
 
@@ -111,9 +116,9 @@ namespace Jellyfin.Plugin.CustomTabs.Services
                 }
             }
 
+            // Two versions loaded together share one settings file
             foreach (LocalPlugin old in m_plugins.Plugins
-                .Where(p => p.Id == plugin.Id && p.Version < ownVersion
-                    && (p.Name == CustomTabsPlugin.OldName || p.Manifest.Status.ToString() is "Superseded" or "Superceded")
+                .Where(p => p.Id == plugin.Id && p.Version < ownVersion && p.Manifest.Status != PluginStatus.Deleted
                     && !string.IsNullOrEmpty(p.Path) && !string.Equals(p.Path.TrimEnd(Path.DirectorySeparatorChar), ownFolder, StringComparison.OrdinalIgnoreCase))
                 .ToList())
             {
