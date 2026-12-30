@@ -42,6 +42,10 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
         // "stock:<label>" or "custom:<Id>" keys; independent of HiddenTabs
         public string[] HiddenDrawerTabs { get; set; } = Array.Empty<string>();
 
+        // Per-icon changes to those header icons: another name or icon, keyed like
+        // HeaderIconOrder (HideTitle and HideIcon aren't used)
+        public StockTabOverride[] HeaderIconOverrides { get; set; } = Array.Empty<StockTabOverride>();
+
         public string[] HiddenHeaderIcons { get; set; } = Array.Empty<string>();
 
         // Header icons (Jellyfin's own and other plugins', same keys as

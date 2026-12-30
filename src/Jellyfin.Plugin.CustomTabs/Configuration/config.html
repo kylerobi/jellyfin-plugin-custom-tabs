@@ -46,8 +46,8 @@
                 <ol id="tabOrderList" class="customTabOrderList" data-list="tabs"></ol>
             </div>
             <div class="customTabOrderSection" data-section="icons">
-                <h2 class="sectionTitle">Header icon order</h2>
-                <div class="fieldDescription">Number the icon buttons on the right of the header, Jellyfin's own (and other plugins') together with tabs set to Header icons (right). Jellyfin's icons are listed once you have opened the Jellyfin home page in this browser with this version of the plugin installed. The user menu (profile picture) is pinned to the right end, like the menu button on the left, and can't be moved. Use the switch at the start of a row to show or hide that icon. Tick <b>In user menu</b> to show one of Jellyfin's (or another plugin's) icons as an item in the user menu instead; it opens the same popup.</div>
+                <h2 class="sectionTitle">Header icons</h2>
+                <div class="fieldDescription">Number the icon buttons on the right of the header, Jellyfin's own (and other plugins') together with tabs set to Header icons (right). Jellyfin's icons are listed once you have opened the Jellyfin home page in this browser with this version of the plugin installed. The user menu (profile picture) is pinned to the right end, like the menu button on the left, and can't be moved. Use the switch at the start of a row to show or hide that icon, and the ▾ button to give it another name, icon or image. Tick <b>In user menu</b> to show one of Jellyfin's (or another plugin's) icons as an item in the user menu instead; it opens the same popup.</div>
                 <ol id="headerIconOrderList" class="customTabOrderList" data-list="icons"></ol>
                 <div class="fieldDescription" data-id="headerIconsHint" style="display:none;">No Jellyfin icons found yet. Open the Jellyfin home page in this browser, then come back to this page.</div>
             </div>
@@ -380,6 +380,10 @@
                         UserMenuHeaderIcons: CustomTabsConfig.orderLists.icons.userMenu.slice(),
                         UserMenuOrder: CustomTabsConfig.orderLists.menu.order.slice(),
                         HiddenDrawerTabs: CustomTabsConfig.orderLists.tabs.drawerHidden.slice(),
+                        HeaderIconOverrides: Object.keys(CustomTabsConfig.headerIconOverrides).map(function (key) {
+                            const o = CustomTabsConfig.headerIconOverrides[key];
+                            return { Key: key, Title: (o.Title || '').trim(), Icon: (o.Icon || '').trim(), ImageUrl: (o.ImageUrl || '').trim(), TintImage: !!o.TintImage };
+                        }).filter(function (o) { return o.Title || o.Icon || o.ImageUrl; }),
                         TabOverrides: Object.keys(CustomTabsConfig.tabOverrides).map(function (key) {
                             const o = CustomTabsConfig.tabOverrides[key];
                             return { Key: key, Title: (o.Title || '').trim(), Icon: (o.Icon || '').trim(), ImageUrl: (o.ImageUrl || '').trim(), HideTitle: !!o.HideTitle, HideIcon: !!o.HideIcon, TintImage: !!o.TintImage };
@@ -452,6 +456,14 @@
                             document.querySelector('#chkKeepConfigJsonLinks').checked = config.KeepConfigJsonLinks !== false;
                             CustomTabsConfig.renderMenuLinks();
                             CustomTabsConfig.findOtherLinkPlugins(config.OtherMenuLinksImported);
+                            CustomTabsConfig.headerIconOverrides = {};
+                            (config.HeaderIconOverrides || []).forEach(function (o) {
+                                if (o && o.Key) {
+                                    CustomTabsConfig.headerIconOverrides[String(o.Key).toLowerCase()] = {
+                                        Title: o.Title || '', Icon: o.Icon || '', ImageUrl: o.ImageUrl || '', TintImage: !!o.TintImage
+                                    };
+                                }
+                            });
                             CustomTabsConfig.tabOverrides = {};
                             (config.TabOverrides || []).forEach(function (o) {
                                 if (o && o.Key) {
@@ -740,7 +752,7 @@
                                 return false;
                             }
                             const key = event.target.closest('[data-details-for]').getAttribute('data-details-for');
-                            const o = CustomTabsConfig.overrideFor(key);
+                            const o = CustomTabsConfig.overrideFor(key, name);
                             o[prop] = event.target.type === 'checkbox' ? event.target.checked : event.target.value;
                             if (prop === 'ImageUrl') {
                                 const preview = event.target.closest('.customTabDetailField').querySelector('[data-ov-preview]');
@@ -760,6 +772,9 @@
                                 if (entry) {
                                     rowName.textContent = CustomTabsConfig.rowName(name, entry, !rowEl.classList.contains('isDisabled'));
                                 }
+                            }
+                            if (name === 'icons' && prop === 'Title') {
+                                CustomTabsConfig.renderOrder('menu');
                             }
                             return true;
                         };
@@ -855,6 +870,13 @@
                                 CustomTabsConfig.setPanelImage(clearButton.closest('.customTabDetailField'), '', true);
                                 return;
                             }
+                            const reset = event.target.closest('[data-ov-reset]');
+                            if (reset) {
+                                delete CustomTabsConfig.headerIconOverrides[reset.getAttribute('data-ov-reset')];
+                                CustomTabsConfig.renderOrder('icons');
+                                CustomTabsConfig.renderOrder('menu');
+                                return;
+                            }
                             const editCard = event.target.closest('[data-edit-card]');
                             if (editCard) {
                                 const card = Array.from(document.querySelectorAll("[data-id=tab-config]"))
@@ -881,7 +903,7 @@
                 // label in the header, and "custom:<id>" for custom tabs.
                 orderLists: {
                     tabs: { element: '#tabOrderList', order: [], hidden: [], drawerHidden: [], expanded: [], entries: function () { return CustomTabsConfig.tabOrderEntries(); } },
-                    icons: { element: '#headerIconOrderList', order: [], hidden: [], userMenu: [], entries: function () { return CustomTabsConfig.headerIconEntries(); } },
+                    icons: { element: '#headerIconOrderList', order: [], hidden: [], userMenu: [], expanded: [], entries: function () { return CustomTabsConfig.headerIconEntries(); } },
                     menu: { element: '#userMenuOrderList', order: [], hidden: [], entries: function () { return CustomTabsConfig.userMenuEntries(); } }
                 },
                 stockNames: ['Home', 'Favorites'],
@@ -1097,9 +1119,9 @@
                             row.insertBefore(menuLabel, up);
                         }
 
-                        // Tab order rows open a panel with that tab's settings
-                        const expanded = listName === 'tabs' && state.expanded.indexOf(key) !== -1;
-                        if (listName === 'tabs') {
+                        // Tab order and header icon rows open a panel with settings
+                        const expanded = !!state.expanded && state.expanded.indexOf(key) !== -1;
+                        if (state.expanded) {
                             const more = document.createElement('button');
                             more.type = 'button';
                             more.className = 'customTabOrderMove customTabOrderExpand';
@@ -1111,7 +1133,7 @@
                         list.appendChild(row);
 
                         if (expanded) {
-                            list.appendChild(CustomTabsConfig.tabDetails(key, entry));
+                            list.appendChild(listName === 'icons' ? CustomTabsConfig.iconDetails(key, entry) : CustomTabsConfig.tabDetails(key, entry));
                         }
                     });
 
@@ -1126,15 +1148,18 @@
                 // --- Built-in tab overrides ------------------------------
                 // Changes to Jellyfin's own tabs, keyed like the order
                 tabOverrides: {},
-                overrideFor: function (key) {
-                    if (!CustomTabsConfig.tabOverrides[key]) {
-                        CustomTabsConfig.tabOverrides[key] = { Title: '', Icon: '', ImageUrl: '', HideTitle: false, HideIcon: false };
+                // The same for the header icons, Jellyfin's and other plugins'
+                headerIconOverrides: {},
+                overrideFor: function (key, listName) {
+                    const all = listName === 'icons' ? CustomTabsConfig.headerIconOverrides : CustomTabsConfig.tabOverrides;
+                    if (!all[key]) {
+                        all[key] = { Title: '', Icon: '', ImageUrl: '', HideTitle: false, HideIcon: false };
                     }
-                    return CustomTabsConfig.tabOverrides[key];
+                    return all[key];
                 },
                 rowName: function (listName, entry, shown) {
                     let text = entry.name;
-                    const o = listName === 'tabs' && !entry.custom ? CustomTabsConfig.tabOverrides[entry.key] : null;
+                    const o = entry.custom ? null : (listName === 'tabs' ? CustomTabsConfig.tabOverrides : CustomTabsConfig.headerIconOverrides)[entry.key];
                     if (o && o.Title && o.Title.trim()) {
                         text += ' \u2192 ' + o.Title.trim();
                     }
@@ -1152,30 +1177,9 @@
                     if (CustomTabsConfig.orderLists.tabs.drawerHidden.indexOf(entry.key) !== -1) notes.push('not in side menu');
                     return text + (notes.length ? ' (' + notes.join(', ') + ')' : '');
                 },
-                // The panel under an opened Tab order row
-                tabDetails: function (key, entry) {
-                    const li = document.createElement('li');
-                    li.className = 'customTabOrderDetails';
-                    li.setAttribute('data-details-for', key);
-
-                    if (entry.custom) {
-                        li.appendChild(CustomTabsConfig.headerToggle(key));
-                        li.appendChild(CustomTabsConfig.drawerToggle(key));
-                        li.appendChild(CustomTabsConfig.userMenuToggle(key, entry.inUserMenu));
-                        const note = document.createElement('div');
-                        note.className = 'fieldDescription';
-                        note.textContent = 'This is a custom tab. Its text, icon and content are set in its card under My tabs.';
-                        const open = document.createElement('button');
-                        open.type = 'button';
-                        open.className = 'emby-button raised';
-                        open.setAttribute('data-edit-card', key.substring(7));
-                        open.textContent = 'Open its settings';
-                        li.append(note, open);
-                        return li;
-                    }
-
-                    const o = CustomTabsConfig.tabOverrides[key] || {};
-                    const field = function (labelText, prop, type, placeholder, help) {
+                // Makes the fields of a panel, filled in from these changes
+                detailField: function (o) {
+                    return function (labelText, prop, type, placeholder, help) {
                         const wrap = document.createElement('div');
                         wrap.className = 'customTabDetailField';
                         const label = document.createElement('label');
@@ -1205,6 +1209,60 @@
                         }
                         return wrap;
                     };
+                },
+                // Points a custom tab's panel to its card
+                cardLink: function (key) {
+                    const note = document.createElement('div');
+                    note.className = 'fieldDescription';
+                    note.textContent = 'This is a custom tab. Its text, icon and content are set in its card under My tabs.';
+                    const open = document.createElement('button');
+                    open.type = 'button';
+                    open.className = 'emby-button raised';
+                    open.setAttribute('data-edit-card', key.substring(7));
+                    open.textContent = 'Open its settings';
+                    return [note, open];
+                },
+                // The panel under an opened Header icons row
+                iconDetails: function (key, entry) {
+                    const li = document.createElement('li');
+                    li.className = 'customTabOrderDetails';
+                    li.setAttribute('data-details-for', key);
+                    if (entry.custom) {
+                        li.append(...CustomTabsConfig.cardLink(key));
+                        return li;
+                    }
+                    const o = CustomTabsConfig.headerIconOverrides[key] || {};
+                    const field = CustomTabsConfig.detailField(o);
+                    const reset = document.createElement('button');
+                    reset.type = 'button';
+                    reset.className = 'emby-button raised';
+                    reset.setAttribute('data-ov-reset', key);
+                    reset.textContent = 'Put back the original';
+                    li.append(
+                        field('Name', 'Title', 'text', entry.name, 'Shown when you point at the icon, and in the More and user menus. Leave empty to keep the original name.'),
+                        CustomTabsConfig.withIconLink(field('Material icon name', 'Icon', 'text', 'e.g. search, cast, groups', 'Replaces the icon. Leave empty to keep it.')),
+                        CustomTabsConfig.withUpload(field('Image URL', 'ImageUrl', 'text', 'https://example.com/logo.png', 'Used instead of the Material icon when both are set: a web address, or upload a file below.'), o.ImageUrl),
+                        field('Match the theme colour', 'TintImage', 'checkbox', '', "Redraws the image in the colour of the other header icons. Works best with a transparent background, such as a PNG or SVG; images from other websites only work if that site allows it, uploaded images always do."),
+                        reset
+                    );
+                    return li;
+                },
+                // The panel under an opened Tab order row
+                tabDetails: function (key, entry) {
+                    const li = document.createElement('li');
+                    li.className = 'customTabOrderDetails';
+                    li.setAttribute('data-details-for', key);
+
+                    if (entry.custom) {
+                        li.appendChild(CustomTabsConfig.headerToggle(key));
+                        li.appendChild(CustomTabsConfig.drawerToggle(key));
+                        li.appendChild(CustomTabsConfig.userMenuToggle(key, entry.inUserMenu));
+                        li.append(...CustomTabsConfig.cardLink(key));
+                        return li;
+                    }
+
+                    const o = CustomTabsConfig.tabOverrides[key] || {};
+                    const field = CustomTabsConfig.detailField(o);
 
                     li.append(
                         field('Display text', 'Title', 'text', entry.name, 'Leave empty to keep Jellyfin\'s name.'),

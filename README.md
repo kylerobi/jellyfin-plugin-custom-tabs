@@ -124,7 +124,9 @@ The **▾** button opens more options. For Jellyfin's own tabs you can change or
   <img src="docs/screenshots/settings-header-icons.png" width="620" alt="The Header icon order list, with a switch, an order number and an In user menu box for each icon">
 </p>
 
-Orders the icons on the right of the header: Jellyfin's own, those added by other plugins, and your tabs set to **Header icons (right)**. The switch hides an icon. **In user menu** moves it to the menu behind the profile picture, where it still opens the same popup. The profile picture itself always stays at the right end.
+Arranges and edits the icons on the right of the header: Jellyfin's own, those added by other plugins, and your tabs set to **Header icons (right)**. The switch hides an icon. **In user menu** moves it to the menu behind the profile picture, where it still opens the same popup. The profile picture itself always stays at the right end.
+
+The **▾** button gives an icon another name, another Material icon or your own image (see [Icons and images](#icons-and-images)). The new name also shows in the More menu and the user menu. **Put back the original** undoes it. An icon you replace always looks the same, so Cast, for example, no longer changes while it is connected.
 
 The list shows the icons seen in your browser. If it is empty, open the Jellyfin home page once in the same browser and come back.
 
