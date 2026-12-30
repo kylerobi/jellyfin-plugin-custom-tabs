@@ -2403,7 +2403,6 @@ if (typeof window.customTabsPlugin == 'undefined') {
             heading.onclick = (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                heading.parentElement.style.minWidth = heading.parentElement.offsetWidth + 'px';
                 this.setFolded(foldKey, !folded);
                 this.ensureUserMenuLayout();
             };
@@ -2956,8 +2955,6 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 e.preventDefault();
                 e.stopPropagation();
                 const folded = !group.classList.contains('customTabsFoldClosed');
-                // the menu is as wide as its longest entry; it shouldn't jump
-                group.parentElement.style.minWidth = group.parentElement.offsetWidth + 'px';
                 this.setFolded(foldKey, folded);
                 show(group, folded);
                 document.querySelectorAll('.customTabsLeftMenu [data-ct-fold]').forEach((el) => {
@@ -3477,8 +3474,11 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // Jellyfin Enhanced gives its header buttons a display of their own, by
                 // id and with !important, which brought switched-off icons back. The
                 // :not(#...) matches everything and only makes this rule the stronger one
-                + '.customTabsHidden:not(#customTabs):not(#customTabs),.customTabsEmptyWrapper,.customTabsMenuHidden,.customTabsMenuDup,.customTabsMenuFolded,'
-                + '.customTabsLeftMenu .customTabsFoldClosed>:not(.customTabsFoldHead){display:none !important;}'
+                + '.customTabsHidden:not(#customTabs):not(#customTabs),.customTabsEmptyWrapper,.customTabsMenuHidden,.customTabsMenuDup{display:none !important;}'
+                // Folded entries keep their width: the menu would change size
+                // with every click, and the user menu grow off the screen
+                + '.customTabsMenuFolded,.customTabsLeftMenu .customTabsFoldClosed>:not(.customTabsFoldHead){visibility:hidden !important;'
+                + 'height:0 !important;min-height:0 !important;margin-block:0 !important;padding-block:0 !important;border-block:0 !important;overflow:hidden !important;}'
                 + 'li.customTabsMenuHeading.customTabsFoldHead{display:flex;align-items:center;justify-content:space-between;cursor:pointer;}'
                 + 'li.customTabsMenuHeading.customTabsFoldHead:is(:hover,:focus-visible){opacity:1 !important;}'
                 + '.customTabsFoldButton{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0;padding:0;border:0;'
