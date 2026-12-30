@@ -1,6 +1,6 @@
 <!-- Asks for the Tabs and Menus plugin when it isn't there. Same block in every plugin of the catalog; its source is
      docs/needs-tabs-and-menus.html in jellyfin-plugin-tabs-and-menus. Paste it at the top of the settings page, inside
-     the page's own element, and set data-plugin to the plugin's name. -->
+     its content-primary element, and set data-plugin to the plugin's name. -->
 <div class="needsTabsAndMenus" data-plugin="PLUGIN NAME" role="status" hidden style="border:1px solid #096b48;border-radius:.6em;padding:1em 1.2em;margin:0 0 1.5em;background:rgba(9,107,72,.18);"></div>
 <script>
 (function () {
@@ -66,8 +66,12 @@
             });
         };
 
-        get('Plugins').then(function (plugins) {
-            var mine = (plugins || []).filter(function (p) { return plain(p.Id) === id && p.Status !== 'Deleted'; });
+        // Tabs and Menus is for Jellyfin 12 and newer.
+        get('System/Info/Public').then(function (server) {
+            return parseInt(server.Version, 10) < 12 ? null : get('Plugins');
+        }).then(function (plugins) {
+            if (!plugins) { return; }
+            var mine = plugins.filter(function (p) { return plain(p.Id) === id && p.Status !== 'Deleted'; });
             var current = mine.filter(function (p) { return isNew(p.Version); });
             var has = function (status) { return current.filter(function (p) { return p.Status === status; })[0]; };
             if (has('Active')) { return; }
