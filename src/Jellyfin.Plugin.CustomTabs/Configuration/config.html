@@ -102,6 +102,30 @@
                     <button id="btnAddLeftMenuLink" is="emby-button" type="button" class="emby-button raised"><span>Add link</span></button>
                     <button id="btnResetLeftMenu" is="emby-button" type="button" class="emby-button raised"><span>Reset to default sections</span></button>
                 </div>
+                <!-- Network Pages' own settings, edited here. It looks for this id to know that this page has them. -->
+                <div id="networkPagesMenu" hidden style="margin-top:2.5em;scroll-margin-top:5em;">
+                    <h2 class="sectionTitle">Networks in the left menu</h2>
+                    <p style="margin-top:0;">From the Network Pages plugin. <a is="emby-linkbutton" class="button-link" href="#/configurationpage?name=Network%20Pages">Choose the networks and their order</a></p>
+                    <div class="checkboxContainer">
+                        <label class="customTabCheckboxLabel">
+                            <input type="checkbox" class="customTabCheckbox" id="chkNetworksShowInMenu" />
+                            <span>Show networks in the left menu</span>
+                        </label>
+                    </div>
+                    <div id="networksMenuMore">
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" style="display:block;" for="txtNetworksMenuTitle">Heading</label>
+                            <input type="text" id="txtNetworksMenuTitle" class="customTabDetailInput" maxlength="40" placeholder="Networks" autocomplete="off" />
+                            <div class="fieldDescription">While <b>Edit the left menu</b> is on, the heading of the networks' section above is used instead.</div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" style="display:block;" for="txtNetworksMenuCount">How many networks to list</label>
+                            <input type="text" inputmode="numeric" id="txtNetworksMenuCount" class="customTabDetailInput" maxlength="3" autocomplete="off" />
+                            <div class="fieldDescription">From 0 to 50, followed by a link to all networks.</div>
+                        </div>
+                    </div>
+                    <p id="networksMenuProblem" role="alert" style="color:#ff8a80;" hidden>The networks' settings couldn't be saved. The rest was. Try again, or refresh this page.</p>
+                </div>
             </div>
             <div class="customTabOrderSection" data-section="menu-links">
                 <h2 class="sectionTitle">Menu links</h2>
@@ -244,6 +268,17 @@
         #customTabsConfigurationPage .customTabCard.customTabDisabled .customTabSection { opacity: .5; }
         #customTabsConfigurationPage .customTabDisabledBadge { display: none; font-size: .8em; padding: .1em .6em; border-radius: 1em; background: rgba(255,255,255,.15); margin-left: .6em; vertical-align: middle; }
         #customTabsConfigurationPage .customTabCard.customTabDisabled .customTabDisabledBadge { display: inline-block; }
+        /* Phones: the name gets a line of its own, the buttons go below it */
+        @media (max-width: 40em) {
+            #customTabsConfigurationPage .customTabOrderRow:has(> select, > .customTabOrderNumber) { flex-wrap: wrap; gap: .5em; }
+            #customTabsConfigurationPage .customTabOrderRow:has(> select, > .customTabOrderNumber) .customTabOrderName { flex: 1 1 calc(100% - 7.5em); }
+            #customTabsConfigurationPage .customTabOrderRow > select { flex: 1 1 6em; min-width: 0; }
+            #customTabsConfigurationPage .customTabOrderNumber, #customTabsConfigurationPage .customTabUserMenuToggle { order: 1; }
+            #customTabsConfigurationPage .customTabOrderNumber { margin-right: auto; }
+            #customTabsConfigurationPage .customTabOrderRow > select, #customTabsConfigurationPage .customTabOrderMove { order: 2; }
+            #customTabsConfigurationPage .customTabOrderDetails { padding-left: 1em; }
+            #customTabsConfigurationPage .customTabCardHeader > * { min-width: 0; max-width: 100%; }
+        }
     </style>
     <template id="templateCustomTab">
         <fieldset class="customTabCard" data-id="tab-config">
@@ -438,6 +473,9 @@
 
                     window.ApiClient.updatePluginConfiguration(CustomTabsConfig.pluginId, config)
                         .then(function (result) {
+                            return CustomTabsConfig.saveNetworks().then(function () { return result; });
+                        })
+                        .then(function (result) {
                             Dashboard.processPluginConfigurationUpdateResult(result);
                             if (window.__customMenuLinks && window.__customMenuLinks.refresh) {
                                 window.__customMenuLinks.refresh();
@@ -455,6 +493,7 @@
                 },
                 loadConfig: function () {
                     Dashboard.showLoadingMsg();
+                    const networksLoaded = CustomTabsConfig.loadNetworks();
                     Promise.all([
                         window.ApiClient.getPluginConfiguration(CustomTabsConfig.pluginId),
                         CustomTabsConfig.loadLibraryNames()
@@ -518,6 +557,7 @@
                             CustomTabsConfig.loading = false;
                             CustomTabsConfig.renderOrderList();
                             CustomTabsConfig.menuEditors.left.load(config.LeftMenu);
+                            return networksLoaded.then(CustomTabsConfig.openLinkedSection);
                         })
                         .catch(function (error) {
                             console.error(error);
@@ -1734,6 +1774,88 @@
                     Dashboard.alert('Nothing is saved yet. Check ' + (bad.Name.trim() ? 'the link "' + bad.Name.trim() + '"' : 'the link without a name') + ': ' + CustomTabsConfig.menuLinkProblem(bad));
                     return false;
                 },
+                // --- Networks in the left menu -----------------------------
+                // Three settings of the Network Pages plugin. They stay in that
+                // plugin's settings, which also hold keys, so only what was
+                // changed here is written, into a copy that was just read.
+                networkPagesId: 'c22e8b9d-6165-4acf-9e3e-a814915ccba3',
+                networks: null,
+                networksFields: function () {
+                    const typed = document.querySelector('#txtNetworksMenuCount').value.trim();
+                    return {
+                        ShowInMenu: document.querySelector('#chkNetworksShowInMenu').checked,
+                        MenuTitle: document.querySelector('#txtNetworksMenuTitle').value.trim(),
+                        MenuCount: /^\d+$/.test(typed) ? Math.min(50, parseInt(typed, 10)) : CustomTabsConfig.networks.MenuCount
+                    };
+                },
+                showNetworks: function (config) {
+                    CustomTabsConfig.networks = {
+                        ShowInMenu: config.ShowInMenu !== false,
+                        MenuTitle: config.MenuTitle || '',
+                        MenuCount: typeof config.MenuCount === 'number' ? config.MenuCount : 8
+                    };
+                    const show = document.querySelector('#chkNetworksShowInMenu');
+                    show.checked = CustomTabsConfig.networks.ShowInMenu;
+                    document.querySelector('#txtNetworksMenuTitle').value = CustomTabsConfig.networks.MenuTitle;
+                    document.querySelector('#txtNetworksMenuCount').value = CustomTabsConfig.networks.MenuCount;
+                    const more = document.querySelector('#networksMenuMore');
+                    more.hidden = !show.checked;
+                    show.onchange = function () { more.hidden = !show.checked; };
+                },
+                loadNetworks: function () {
+                    const part = document.querySelector('#networkPagesMenu');
+                    document.querySelector('#networksMenuProblem').hidden = true;
+                    return window.ApiClient.getJSON(window.ApiClient.getUrl('Plugins')).then(function (plugins) {
+                        const id = CustomTabsConfig.networkPagesId.replace(/-/g, '');
+                        const active = plugins.some(function (p) {
+                            return String(p.Id).replace(/-/g, '').toLowerCase() === id && p.Status === 'Active';
+                        });
+                        return active ? window.ApiClient.getPluginConfiguration(CustomTabsConfig.networkPagesId) : null;
+                    }).then(function (config) {
+                        CustomTabsConfig.networks = null;
+                        if (config) {
+                            CustomTabsConfig.showNetworks(config);
+                        }
+                        part.hidden = !config;
+                    }).catch(function (error) {
+                        console.error(error);
+                        CustomTabsConfig.networks = null;
+                        part.hidden = true;
+                    });
+                },
+                saveNetworks: function () {
+                    const before = CustomTabsConfig.networks;
+                    if (!before) {
+                        return Promise.resolve();
+                    }
+                    const now = CustomTabsConfig.networksFields();
+                    const changed = Object.keys(now).filter(function (key) { return now[key] !== before[key]; });
+                    const problem = document.querySelector('#networksMenuProblem');
+                    problem.hidden = true;
+                    if (!changed.length) {
+                        CustomTabsConfig.showNetworks(before);
+                        return Promise.resolve();
+                    }
+                    return window.ApiClient.getPluginConfiguration(CustomTabsConfig.networkPagesId).then(function (config) {
+                        changed.forEach(function (key) { config[key] = now[key]; });
+                        return window.ApiClient.updatePluginConfiguration(CustomTabsConfig.networkPagesId, config).then(function () {
+                            CustomTabsConfig.showNetworks(config);
+                        });
+                    }).catch(function (error) {
+                        console.error(error);
+                        problem.hidden = false;
+                        CustomTabsConfig.showSection('left-menu');
+                        problem.scrollIntoView({ block: 'center' });
+                    });
+                },
+                // Network Pages links here with &section=networks
+                openLinkedSection: function () {
+                    const part = document.querySelector('#networkPagesMenu');
+                    if (/[?&]section=networks(&|$)/.test(window.location.hash) && !part.hidden) {
+                        CustomTabsConfig.showSection('left-menu');
+                        part.scrollIntoView({ block: 'start' });
+                    }
+                },
                 // Other authors' plugins that do nothing but add menu links. Their
                 // links were taken over when Jellyfin started (MovedSettings.cs),
                 // so offer to uninstall them.
@@ -2073,6 +2195,7 @@
                                 const fold = document.createElement('select');
                                 fold.className = 'customTabDetailInput';
                                 fold.style.width = 'auto';
+                                fold.style.minWidth = '0';
                                 fold.setAttribute('aria-label', 'Folding of section ' + (si + 1));
                                 [['', 'Always open'], ['open', 'Can be folded, starts open'], ['closed', 'Can be folded, starts closed']].forEach(function (o) {
                                     const opt = document.createElement('option');
