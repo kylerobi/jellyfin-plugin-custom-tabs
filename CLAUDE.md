@@ -1,6 +1,6 @@
 # Working on this repository
 
-Jellyfin plugin (C#, `src/Jellyfin.Plugin.CustomTabs/`) called **Tabs and Menus** (Custom Tabs up to 2.0.0) that adds custom tabs and menu links to the Jellyfin web client and edits its menus. The DLL, namespace, `CustomTabs/*` routes, settings file and repository keep the old name on purpose, so settings carry over and other plugins still find it. This fork releases **Jellyfin 12** builds; 10.x users use the original author's catalog. See README.md for setup and behaviour.
+Jellyfin plugin (C#, `src/Jellyfin.Plugin.CustomTabs/`) called **Tabs and Menus** (Custom Tabs up to 2.0.0) that adds custom tabs and menu links to the Jellyfin web client and edits its menus. The DLL, namespace, `CustomTabs/*` routes and settings file keep the old name on purpose, so settings carry over and other plugins still find it. This fork releases **Jellyfin 12** builds; 10.x users use the original author's catalog. See README.md for setup and behaviour.
 
 ## Test builds before pull requests
 
@@ -62,7 +62,7 @@ To install a test build by hand:
 ## Releases
 
 - Releases happen after the PR is merged, from the latest `main`. Claude publishes them with the **Publish release** button, but only after asking the maintainer and getting a yes each time:
-  `gh api -X POST repos/kylerobi/jellyfin-plugin-custom-tabs/actions/workflows/build.yml/dispatches -f ref=main -f 'inputs[release_version]=X.Y.Z' -f 'inputs[changelog]=What changed, for people updating'`
+  `gh api -X POST repos/kylerobi/jellyfin-plugin-tabs-and-menus/actions/workflows/build.yml/dispatches -f ref=main -f 'inputs[release_version]=X.Y.Z' -f 'inputs[changelog]=What changed, for people updating'`
   (or Actions → Build → Run workflow on `main`). The workflow creates the `vX.Y.Z` tag and release, then updates `manifest.json`. The maintainer can still release by creating a `vX.Y.Z` tag on GitHub.
 - Don't delete or recreate a release after the workflow has run: the zip is attached to the original release, so a recreated one has no download and Jellyfin fails to install it.
 - The release job refuses tags that aren't the latest commit on `main`, checks the uploaded zip, then commits the new version to `manifest.json` on `main`. Never edit `manifest.json` by hand except to remove a broken entry or reword a version's `changelog`.

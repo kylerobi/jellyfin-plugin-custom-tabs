@@ -4,8 +4,8 @@
     <img alt="Logo" src="src/logo.png" width="420" />
     <br />
     <br />
-    <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/kylerobi/jellyfin-plugin-custom-tabs.svg" /></a>
-    <a href="https://github.com/kylerobi/jellyfin-plugin-custom-tabs/releases/latest"><img alt="Current release" src="https://img.shields.io/github/v/release/kylerobi/jellyfin-plugin-custom-tabs.svg" /></a>
+    <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/kylerobi/jellyfin-plugin-tabs-and-menus.svg" /></a>
+    <a href="https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus/releases/latest"><img alt="Current release" src="https://img.shields.io/github/v/release/kylerobi/jellyfin-plugin-tabs-and-menus.svg" /></a>
 </p>
 
 Tabs and Menus adds your own tabs and menu links to the Jellyfin web client, such as a request page, a calendar or a help page. It also lets you arrange the rest of the navigation: the order, names and icons of Jellyfin's own tabs, the header icons, the left menu and the user menu. Everything is set up on one page in the Dashboard.
@@ -274,7 +274,7 @@ This shows another website, such as a request page, inside a tab. Set **Display 
 | An icon or menu entry from another plugin isn't listed in the settings | Open the home page and that menu once in the same browser, then reopen the settings. |
 | The plugin isn't in the catalog | This version needs Jellyfin 12 or newer. See [Installation](#installation) for older versions. |
 
-If something doesn't work, [open an issue](https://github.com/kylerobi/jellyfin-plugin-custom-tabs/issues) with your Jellyfin version, browser, and any red errors from the browser's console.
+If something doesn't work, [open an issue](https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus/issues) with your Jellyfin version, browser, and any red errors from the browser's console.
 
 ## Credits
 
