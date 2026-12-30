@@ -1,13 +1,21 @@
 [
   {
     "guid": "fbacd0b6-fd46-4a05-b0a4-2045d6a135b0",
-    "name": "Custom Tabs",
-    "description": "Add custom tabs, reorder all tabs, and change tab icons in the top bar of the Jellyfin web client. Requires the File Transformation plugin.",
-    "overview": "Add, reorder and restyle tabs in the Jellyfin web client.",
+    "name": "Tabs and Menus",
+    "description": "Add your own tabs and menu links to the Jellyfin web client, and arrange its tabs, header icons, left menu and user menu. Previously called Custom Tabs, and includes Custom Menu Links.",
+    "overview": "Add tabs and menu links, and arrange the menus of the Jellyfin web client.",
     "owner": "kylerobi",
     "category": "General",
     "imageUrl": "https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-custom-tabs/main/src/logo.png",
     "versions": [
+      {
+        "version": "2.1.0.0",
+        "changelog": "- Custom Tabs is now called Tabs and Menus. Your tabs, images and settings are kept.\n- Custom Menu Links is built in. Its links are brought over and that plugin is uninstalled. Links from other menu link plugins can be brought over in the settings.\n- Sections in the left menu and the user menu can be folded.\n- Header icons can be renamed and given another icon or image.\n- The settings pages of this catalog's plugins are kept under one folding item in the Dashboard's menu. You can rename it or turn it off.\n- The File Transformation plugin is no longer needed. If you have it, it's still used.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus/releases/download/v2.1.0/custom-tabs_2.1.0.0.zip",
+        "checksum": "291e316f85638c947d58aaf776c8d5c7",
+        "timestamp": "2026-12-30T01:57:58Z"
+      },
       {
         "version": "2.0.0.0",
         "changelog": "- New Left menu section in the settings: arrange the left menu into your own sections, reorder, rename and hide entries, change their icons, remove duplicates and add links. It is off until you turn it on.\n- Tabs that do not fit in the header now move into its More menu, so Search and the profile picture are no longer cut off or pushed to a second row.\n- The More button in the header no longer goes missing after signing in, and header icons no longer keep shuffling at some window sizes.\n- Links marked \"Only show to administrators\" are no longer sent to other users.",
