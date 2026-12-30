@@ -25,6 +25,7 @@ namespace Jellyfin.Plugin.CustomTabs.Helpers
             "28e941fd-d39c-4120-9611-0236a240e950", // KefinTweaks Local
             "bfe29317-be20-436d-9a17-09434667d7e1", // Live Subtitles
             "8f3c2a71-5d4e-4b9a-9c61-2e7f0a4d6b15", // Missing Primary Images
+            "c22e8b9d-6165-4acf-9e3e-a814915ccba3", // Network Pages
             "74fd02ad-e01a-4833-b88b-d85d8cf59157", // Password Reset
             "acec5daf-9f9c-442d-a8b0-b2ed75a30a9d", // Restart When Idle
             "3c6f1d2e-8a47-4b59-9e0d-5b7a2f1c4d86", // Seerr Quota
