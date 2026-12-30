@@ -1,7 +1,7 @@
 <h1 align="center">Tabs and Menus</h1>
 <h2 align="center">A Jellyfin Plugin</h2>
 <p align="center">
-    <img alt="Logo" src="src/logo.png" width="420" />
+    <img alt="Tabs and Menus" src="src/logo.png" width="420" />
     <br />
     <br />
     <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/kylerobi/jellyfin-plugin-tabs-and-menus.svg" /></a>
