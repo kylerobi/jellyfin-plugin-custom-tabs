@@ -118,12 +118,16 @@ namespace Jellyfin.Plugin.CustomTabs.Services
         private readonly ISystemManager m_system;
         private readonly CancellationTokenSource m_stopping = new();
 
-        public MovedPlugins(IPluginManager plugins, ILogger<MovedPlugins> logger, IServerApplicationHost host, ISystemManager system)
+        public MovedPlugins(IPluginManager plugins, ILogger<MovedPlugins> logger, IServerApplicationHost host, IServiceProvider services)
         {
             m_plugins = plugins;
             m_logger = logger;
             m_host = host;
-            m_system = system;
+            // Restart When Idle keeps Jellyfin's own under this name. This restart
+            // must not wait for viewers: nothing works until it has happened, and
+            // Jellyfin has only just started.
+            m_system = services.GetKeyedService<ISystemManager>("RestartWhenIdle.Original")
+                ?? services.GetRequiredService<ISystemManager>();
         }
 
         public Task StartAsync(CancellationToken cancellationToken)
