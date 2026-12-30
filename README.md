@@ -51,14 +51,15 @@ The menu editors are off until you turn them on.
 
 ## Installation
 
-You need **Jellyfin 12 or newer** and the [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) plugin, v2.2.1.0 or newer. File Transformation adds this plugin's script to the web client; without it no tabs appear. Menu links work without it.
+You need **Jellyfin 12 or newer**. No other plugin is needed.
 
-1. Install **File Transformation** by following its own guide.
-2. In Jellyfin, open **Dashboard → Plugins → Repositories**, click **+**, and add:
+**Coming from Custom Tabs**, this fork's or the original author's? Install Tabs and Menus over it. It replaces Custom Tabs at the next restart and keeps your tabs, images and settings.
+
+1. In Jellyfin, open **Dashboard → Plugins → Repositories**, click **+**, and add:
    - Name: `KyleRobi`
    - URL: `https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-repo/main/manifest.json`
-3. Install **Tabs and Menus** from the catalog.
-4. Restart Jellyfin.
+2. Install **Tabs and Menus** from the catalog.
+3. Restart Jellyfin.
 
 **On Jellyfin 10.10 or 10.11**, use the original author's repository instead: `https://www.iamparadox.dev/jellyfin/plugins/manifest.json`. That is the original plugin, without the features added in this version.
 
@@ -253,8 +254,8 @@ This shows another website, such as a request page, inside a tab. Set **Display 
 
 ## Compatibility
 
-- **Required:** Jellyfin 12 or newer, and [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) v2.2.1.0 or newer.
-- **Works alongside:** [KefinTweaks](https://github.com/ranaldsgift/KefinTweaks) and its skins, and [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced). None of them is needed.
+- **Required:** Jellyfin 12 or newer.
+- **Works alongside:** [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) v2.2.1.0 or newer (used when it's installed), [KefinTweaks](https://github.com/ranaldsgift/KefinTweaks) and its skins, and [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced). None of them is needed.
 - **Tested with:** Jellyfin 12.4 in Docker, File Transformation 3.0.3.0, Jellyfin Enhanced 12.20.0.0 and the KefinTweaks main branch of December 2026, at window widths from 393 to 1,920 pixels.
 - **Known limit:** with KefinTweaks' Abyss skin, the KefinTweaks menu button overlaps the server logo. This comes from the skin's own layout.
 
@@ -270,7 +271,7 @@ This shows another website, such as a request page, inside a tab. Set **Display 
 
 | Problem | What to try |
 | --- | --- |
-| No custom tabs appear | Check that File Transformation is installed and active, restart Jellyfin, then refresh the page without the cache (Ctrl+F5). The server log says so if File Transformation is missing. |
+| No custom tabs appear | Check that Tabs and Menus is active under Dashboard → Plugins, restart Jellyfin, then refresh the page without the cache (Ctrl+F5). |
 | A change doesn't show up | Refresh the page. In an app, close it fully and open it again. |
 | A tab's icon is missing | The name may not be in Google's Material Icons set. Copy it from the [icon list](https://fonts.google.com/icons?icon.set=Material+Icons), using `_` for spaces. |
 | An embedded page stays empty | The other site may not allow embedding, or it uses `http` while Jellyfin uses `https`. The browser's console says which. |

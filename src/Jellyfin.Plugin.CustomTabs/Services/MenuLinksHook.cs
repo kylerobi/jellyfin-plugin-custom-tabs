@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Jellyfin.Plugin.CustomTabs.Configuration;
 using Jellyfin.Plugin.CustomTabs.Helpers;
+using Jellyfin.Plugin.CustomTabs.Model;
 using MediaBrowser.Common.Net;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Net;
@@ -62,7 +63,8 @@ public partial class MenuLinksHook
     {
         var config = CustomTabsPlugin.Instance?.Configuration;
         var method = context.Request.Method;
-        if (config is null || !config.UsesMenuLinks || !(HttpMethods.IsGet(method) || HttpMethods.IsHead(method)))
+        var tabs = !StartupService.Registered;
+        if (config is null || !(config.UsesMenuLinks || tabs) || !(HttpMethods.IsGet(method) || HttpMethods.IsHead(method)))
         {
             await next().ConfigureAwait(false);
             return;
@@ -82,7 +84,7 @@ public partial class MenuLinksHook
 
         var local = path.StartsWith(baseUrl, StringComparison.OrdinalIgnoreCase) ? path[baseUrl.Length..] : null;
         Func<byte[], byte[]?>? edit = null;
-        if (string.Equals(local, "/web/config.json", StringComparison.OrdinalIgnoreCase))
+        if (config.UsesMenuLinks && string.Equals(local, "/web/config.json", StringComparison.OrdinalIgnoreCase))
         {
             var signedIn = await IsSignedInAsync(context).ConfigureAwait(false);
             edit = bytes => AddLinks(bytes, config, signedIn);
@@ -90,7 +92,15 @@ public partial class MenuLinksHook
         else if (string.Equals(local, "/web/", StringComparison.OrdinalIgnoreCase) || string.Equals(local, "/web/index.html", StringComparison.OrdinalIgnoreCase))
         {
             // The script asks for the links once someone is signed in, and draws links that have an image.
-            edit = bytes => AddScript(bytes, baseUrl);
+            edit = bytes =>
+            {
+                var edited = config.UsesMenuLinks ? AddScript(bytes, baseUrl) : null;
+                return (tabs ? AddTabs(edited ?? bytes) : null) ?? edited;
+            };
+        }
+        else if (tabs && local is not null && HomeChunk().IsMatch(local))
+        {
+            edit = AddTabPlaces;
         }
 
         if (edit is null)
@@ -182,6 +192,27 @@ public partial class MenuLinksHook
             await original.WriteAsync(bytes, context.RequestAborted).ConfigureAwait(false);
         }
     }
+
+    /// <summary>index.html with the script for the tabs and menus, or null when File Transformation already added it.</summary>
+    private static byte[]? AddTabs(byte[] bytes)
+    {
+        var html = Encoding.UTF8.GetString(bytes);
+        return html.Contains("window.customTabsPlugin", StringComparison.Ordinal) || !html.Contains("</body>", StringComparison.Ordinal)
+            ? null
+            : Encoding.UTF8.GetBytes(TransformationPatches.IndexHtml(new PatchRequestPayload { Contents = html }));
+    }
+
+    /// <summary>The classic home page's part of the web client with places for the tabs.</summary>
+    private static byte[]? AddTabPlaces(byte[] bytes)
+    {
+        var script = Encoding.UTF8.GetString(bytes);
+        return script.Contains("customTab_0", StringComparison.Ordinal)
+            ? null
+            : Encoding.UTF8.GetBytes(TransformationPatches.HomeHtmlChunk(new PatchRequestPayload { Contents = script }));
+    }
+
+    [GeneratedRegex("^/web/home-html\\.[^/]*\\.chunk\\.js$", RegexOptions.IgnoreCase)]
+    private static partial Regex HomeChunk();
 
     private string? _version;
 

@@ -53,6 +53,8 @@ To install a test build by hand:
 - Other plugins can put `data-menu-section="Name"` on their links (or a parent) in Jellyfin's left menu. When the left menu is edited, those links get a foldable section with that name (`markedLeftSection`, `splitMarked` in the settings). Network Pages uses it, so keep the attribute.
 - Edited header icons (`HeaderIconOverrides`, `applyHeaderIconOverride`): an icon is known by its own name, so read names with `ownName`, never the attribute; the original is kept in `data-ct-own-*`. The original glyph is only hidden, and Jellyfin's tooltip is reworded as it opens. All of this also runs without any custom tabs.
 - The Dashboard menu's folding item (`ensureDashboardGroup`): the pages belong to plugins whose `owner` is `kylerobi` or whose id is in `Helpers/CatalogPlugins.cs`; add a new plugin's id there. Jellyfin's links are only hidden, copies click them. Clicks on the item itself must not reach Jellyfin, or its phone menu closes. The page list goes to administrators only.
+- Without File Transformation, `MenuLinksHook` puts the same patches (`TransformationPatches`) into `index.html` and the classic home page's chunk itself. `StartupService.Registered` says which of the two does it; never both.
+- The other plugins of the catalog ask for this one: `docs/needs-tabs-and-menus.html` is the notice at the top of their settings pages (install, replace Custom Tabs, turn on, or restart). Change it here first, then copy it to them. It asks and never blocks. `first` in it is the first version called Tabs and Menus.
 - Test updates by really installing over the released versions, and restart twice.
 
 ## Checking compatibility
