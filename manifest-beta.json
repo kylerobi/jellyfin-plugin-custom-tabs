@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-custom-tabs/main/src/logo.png",
     "versions": [
       {
+        "version": "2.1.0.302",
+        "changelog": "- With the Network Pages plugin installed, its networks in the left menu are set on the Left menu tab: on or off, the heading, and how many to list.\n- On phones, the lists on the settings page show full names, and their buttons no longer run off the screen.\n- A section of the left menu or the user menu can be shown as one entry, with a name and icon of its own, that opens to show its entries nested below it.\n- With the Network Pages plugin, the networks are nested under one entry. You can turn that off on the Left menu tab.\n- Changed icons in the classic layout's left menu line up with the others.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus/releases/download/beta-2.1.0.302/custom-tabs_2.1.0.302.zip",
+        "checksum": "32646c4c5b1bfb7851c0d96648bba99d",
+        "timestamp": "2026-12-30T04:39:39Z"
+      },
+      {
         "version": "2.1.0.300",
         "changelog": "- With the Network Pages plugin installed, its networks in the left menu are set on the Left menu tab: on or off, the heading, and how many to list.\n- On phones, the lists on the settings page show full names, and their buttons no longer run off the screen.",
         "targetAbi": "12.0.0.0",
