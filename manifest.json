@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-custom-tabs/main/src/logo.png",
     "versions": [
       {
+        "version": "2.2.0.0",
+        "changelog": "- Fixed: settings could be lost, or hidden tabs could come back and links appear twice, when an update left the old and the new version running together. When you update to this version, Jellyfin may restart once more by itself to finish.\n- Fixed: the Update Plugins task could fail after such an update.\n- Sections of the left and user menu can be one entry that opens to show its entries, with a name and icon of its own.\n- Sections can go inside other sections, with the left and right arrows. Each opens and closes by itself, and you choose whether it starts open or closed.\n- Networks from the Network Pages plugin are a section of the left menu that you can place and arrange.\n- Tabs and Menus is now in the Dashboard's menu too, under KyleRobi Catalog, which has its own logo.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus/releases/download/v2.2.0/custom-tabs_2.2.0.0.zip",
+        "checksum": "d26aa03b8d1568c96c959638d9e9af88",
+        "timestamp": "2026-12-30T07:11:35Z"
+      },
+      {
         "version": "2.1.0.0",
         "changelog": "- Custom Tabs is now called Tabs and Menus. Your tabs, images and settings are kept.\n- Custom Menu Links is built in. Its links are brought over and that plugin is uninstalled. Links from other menu link plugins can be brought over in the settings.\n- Sections in the left menu and the user menu can be folded.\n- Header icons can be renamed and given another icon or image.\n- The settings pages of this catalog's plugins are kept under one folding item in the Dashboard's menu. You can rename it or turn it off.\n- The File Transformation plugin is no longer needed. If you have it, it's still used.",
         "targetAbi": "12.0.0.0",
