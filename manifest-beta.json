@@ -1,13 +1,45 @@
 [
   {
     "guid": "fbacd0b6-fd46-4a05-b0a4-2045d6a135b0",
-    "name": "Custom Tabs",
-    "description": "Add custom tabs, reorder all tabs, and change tab icons in the top bar of the Jellyfin web client. Requires the File Transformation plugin.",
-    "overview": "Add, reorder and restyle tabs in the Jellyfin web client.",
+    "name": "Tabs and Menus",
+    "description": "Add your own tabs and menu links to the Jellyfin web client, and arrange its tabs, header icons, left menu and user menu. Previously called Custom Tabs, and includes Custom Menu Links. Tabs require the File Transformation plugin.",
+    "overview": "Add tabs and menu links, and arrange the menus of the Jellyfin web client.",
     "owner": "kylerobi",
     "category": "General",
     "imageUrl": "https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-custom-tabs/main/src/logo.png",
     "versions": [
+      {
+        "version": "2.0.0.301",
+        "changelog": "- Custom Tabs is now called Tabs and Menus. Your tabs, images and menu settings stay as they are.\n- New Menu links settings: add your own links to the sidebar menu, and to the top bar if you want, with an icon or your own image.\n- If you use Custom Menu Links, your links and images move over and that plugin is uninstalled. Restart Jellyfin once more after the update to finish.\n- Links from other menu link plugins move over too, and the settings offer to uninstall those plugins.\n- Sections of the left menu and the user menu can now be folded. Choose it for each section in the settings, and whether it starts open or closed. Everyone's own choice is remembered in their browser.\n- Other plugins can now put their links in a section of their own in the edited left menu.\n- Header icons can be edited: give Jellyfin's and other plugins' icons a new name, another icon or your own image (Header icons, the arrow at the end of a row).\n- Header icons and Jellyfin's own tabs can now be changed without having any custom tabs.\n- Fixed a custom header icon disappearing after a visit to the Dashboard.\n- The Dashboard's menu is shorter: the pages of the KyleRobi catalog's plugins are under one \"KyleRobi Catalog\" item that opens and closes. Rename it, include other plugins or turn it off under General.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus/releases/download/beta-2.0.0.301/custom-tabs_2.0.0.301.zip",
+        "checksum": "0a5b6fc5be760981e4c507ed40de3d73",
+        "timestamp": "2026-12-30T01:29:16Z"
+      },
+      {
+        "version": "2.0.0.300",
+        "changelog": "- Custom Tabs is now called Tabs and Menus. Your tabs, images and menu settings stay as they are.\n- New Menu links settings: add your own links to the sidebar menu, and to the top bar if you want, with an icon or your own image.\n- If you use Custom Menu Links, your links and images move over and that plugin is uninstalled. Restart Jellyfin once more after the update to finish.\n- Links from other menu link plugins move over too, and the settings offer to uninstall those plugins.\n- Sections of the left menu and the user menu can now be folded. Choose it for each section in the settings, and whether it starts open or closed. Everyone's own choice is remembered in their browser.\n- Other plugins can now put their links in a section of their own in the edited left menu.\n- Header icons can be edited: give Jellyfin's and other plugins' icons a new name, another icon or your own image (Header icons, the arrow at the end of a row).\n- Header icons and Jellyfin's own tabs can now be changed without having any custom tabs.\n- Fixed a custom header icon disappearing after a visit to the Dashboard.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus/releases/download/beta-2.0.0.300/custom-tabs_2.0.0.300.zip",
+        "checksum": "a9197f4d561ad51dd227e5e46e842670",
+        "timestamp": "2026-12-30T00:42:45Z"
+      },
+      {
+        "version": "2.0.0.298",
+        "changelog": "- Custom Tabs is now called Tabs and Menus. Your tabs, images and menu settings stay as they are.\n- New Menu links settings: add your own links to the sidebar menu, and to the top bar if you want, with an icon or your own image.\n- If you use Custom Menu Links, your links and images move over and that plugin is uninstalled. Restart Jellyfin once more after the update to finish.\n- Links from other menu link plugins move over too, and the settings offer to uninstall those plugins.\n- Sections of the left menu and the user menu can now be folded. Choose it for each section in the settings, and whether it starts open or closed. Everyone's own choice is remembered in their browser.\n- Other plugins can now put their links in a section of their own in the edited left menu.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-custom-tabs/releases/download/beta-2.0.0.298/custom-tabs_2.0.0.298.zip",
+        "checksum": "1210e8c07632bb13858554ceea307376",
+        "timestamp": "2026-12-30T00:11:17Z"
+      },
+      {
+        "version": "2.0.0.293",
+        "changelog": "- Custom Tabs is now called Tabs and Menus. Your tabs, images and menu settings stay as they are.\n- New Menu links settings: add your own links to the sidebar menu, and to the top bar if you want, with an icon or your own image.\n- If you use Custom Menu Links, your links and images move over and that plugin is uninstalled. Restart Jellyfin once more after the update to finish.\n- Links from other menu link plugins move over too, and the settings offer to uninstall those plugins.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-custom-tabs/releases/download/beta-2.0.0.293/custom-tabs_2.0.0.293.zip",
+        "checksum": "0a1bf9e3b8d179cabeb28c8a74bae32a",
+        "timestamp": "2026-12-29T23:34:46Z"
+      },
       {
         "version": "1.1.1.283",
         "changelog": "- Tabs that don't fit in the header now move into its More menu, so Search and the profile picture are no longer cut off or pushed to a second row in medium-wide windows.\n- Header icons no longer settle differently, or keep shuffling, at some window sizes.\n- The header's More button no longer goes missing after signing in.\n- Icons opened from the More menu no longer show faintly behind the profile picture.\n- New Left menu section in the settings: arrange the left menu into your own sections, reorder, rename and hide entries, change their icons, remove duplicates and add links.\n- Links marked \"Only show to administrators\" are no longer sent to other users.",
