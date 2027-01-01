@@ -116,6 +116,25 @@ namespace Jellyfin.Plugin.CustomTabs.Controller
             return File(stream, "application/javascript; charset=utf-8");
         }
 
+        // The script for the tabs and menus. It holds no settings, so it is the
+        // same for everyone and can be read before signing in.
+        [AllowAnonymous]
+        [HttpGet("tabs.js")]
+        public ActionResult GetTabsScript([FromQuery] string? v)
+        {
+            // The address changes with the script. An address from another
+            // version gets this script too, but isn't kept.
+            Response.Headers["Cache-Control"] = v == TabsScript.Version ? "public, max-age=31536000, immutable" : "no-store";
+            Response.Headers["Vary"] = "Accept-Encoding";
+            bool gzip = Request.Headers["Accept-Encoding"].ToString().Contains("gzip", StringComparison.OrdinalIgnoreCase);
+            if (gzip)
+            {
+                Response.Headers["Content-Encoding"] = "gzip";
+            }
+
+            return File(gzip ? TabsScript.Compressed : TabsScript.Content, "application/javascript; charset=utf-8");
+        }
+
         // Admin only: the raw image bytes are the request body.
         [Authorize(Policy = "RequiresElevation")]
         [HttpPost("Images")]

@@ -11,12 +11,10 @@ namespace Jellyfin.Plugin.CustomTabs.Helpers
 
         public static string IndexHtml(PatchRequestPayload payload)
         {
-            Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"{typeof(CustomTabsPlugin).Namespace}.Inject.addCustomTabs.js")!;
-            using TextReader reader = new StreamReader(stream);
-            
-            string regex = Regex.Replace(payload.Contents!, "(</body>)", $"<script defer>{reader.ReadToEnd()}</script>$1");
-            
-            return regex;
+            // Only a link to the script, so browsers can keep it until it changes.
+            // Relative, because the server can have a base URL. Not deferred: it
+            // has to hide the unfinished header before Jellyfin draws it.
+            return payload.Contents!.Replace("</body>", $"<script src=\"../{TabsScript.Path}?v={TabsScript.Version}\"></script></body>", StringComparison.Ordinal);
         }
 
         public static string HomeHtmlChunk(PatchRequestPayload payload)

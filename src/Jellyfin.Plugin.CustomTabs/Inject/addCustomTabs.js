@@ -72,6 +72,21 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.waitForUI();
         },
 
+        // At the start of a page the signed-in user and the header come a little
+        // after this script. Looks for them often, so the tabs are there with
+        // the header instead of at the next navigation event.
+        startEarly: function() {
+            const t0 = performance.now();
+            const timer = window.setInterval(() => {
+                if (this.headerSynced || performance.now() - t0 > 10000) {
+                    window.clearInterval(timer);
+                } else if (this.isAuthenticated() && document.querySelector('header.MuiAppBar-root .MuiToolbar-root') && this.isModernLayout()) {
+                    window.clearInterval(timer);
+                    this.init();
+                }
+            }, 50);
+        },
+
         // The header-shaping part of the settings (tab titles, icons, order,
         // hiding) is kept in this browser's local storage, per user, and used
         // for the first paint on the next load. It never goes into the page
@@ -648,7 +663,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
             }
             const a = button.getBoundingClientRect();
             const b = next.getBoundingClientRect();
-            if (a.right > b.left + 2 && a.left < b.right && a.bottom > b.top && a.top < b.bottom) {
+            // The space kept free for this very button (startHeaderFade) doesn't
+            // count, or the logo would move once that space is given back
+            const kept = parseFloat(next.parentElement.style.marginLeft) || 0;
+            if (a.right > b.left - kept + 2 && a.left < b.right - kept && a.bottom > b.top && a.top < b.bottom) {
                 document.documentElement.classList.add('customTabsMenuInline');
             }
         },
@@ -1123,8 +1141,9 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
         revealIconsKey: 'customTabs.revealIcons.v1',
 
-        // The names of the icons on the right of the header, ours left out
-        // (those come from the saved settings), as they are shown now
+        // The names of the icons on the right of the header and the addresses of
+        // the tabs on the left, ours left out (those come from the saved
+        // settings), as they are now
         headerIconLabelsNow: function() {
             const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
             if (!toolbar) {
@@ -1140,6 +1159,12 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 const label = this.nativeButtonLabel(el);
                 if (label && labels.indexOf(label) === -1) {
                     labels.push(label);
+                }
+            });
+            toolbar.querySelectorAll(':scope > .MuiStack-root a[href]').forEach((el) => {
+                const href = el.getAttribute('href');
+                if ((el.id || '').indexOf('customTab') !== 0 && href !== '#/' && labels.indexOf(href) === -1) {
+                    labels.push(href);
                 }
             });
             return labels;
@@ -1184,6 +1209,17 @@ if (typeof window.customTabsPlugin == 'undefined') {
             } catch (e) {
                 // only the wait for late icons is lost
             }
+        },
+
+        // Kept a moment after the header was shown, so that what came just too
+        // late is waited for next time
+        saveRevealIconsSoon: function() {
+            const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
+            window.setTimeout(() => {
+                if (toolbar && toolbar.isConnected) {
+                    this.saveRevealIcons();
+                }
+            }, 700);
         },
 
         ensureFadeStyle: function() {
@@ -1250,7 +1286,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
         // Leaving the dashboard (or the video player) draws a new header
         // without a page load. It fades in the same way: its tabs and icons
-        // wait until they are in place, two seconds at most.
+        // wait until they are in place, about a second at most.
         fadeNewToolbar: function() {
             const root = document.documentElement;
             const toolbar = document.querySelector('.MuiAppBar-root > .MuiToolbar-root');
@@ -1299,7 +1335,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 const present = this.headerIconLabelsNow();
                 const ready = this.headerSynced && !!toolbar.querySelector(':scope > .MuiStack-root')
                     && expected.every((label) => present.indexOf(label) !== -1);
-                if ((ready && now - last >= 200) || now - t0 >= 2000) {
+                if ((ready && now - last >= 100) || now - t0 >= 1200) {
                     this.fadeLateItems();
                     root.classList.add('customTabsReveal');
                     stop();
@@ -1310,11 +1346,12 @@ if (typeof window.customTabsPlugin == 'undefined') {
         },
 
         // Until the header is complete (Jellyfin's tabs and icons, this
-        // plugin's tabs, what other plugins add) its tabs and icons stay
-        // transparent and then fade in together. The logo is always visible.
-        // Only on a page load of a signed-in browser that already knows the
-        // settings, never on the sign-in page, and always shown after six
-        // seconds at the latest.
+        // plugin's tabs, what other plugins usually add) its tabs and icons
+        // stay transparent and then fade in together. What other plugins add
+        // is waited for only briefly once this plugin's part is done; anything
+        // later fades in by itself. Only on a page load of a signed-in browser
+        // that already knows the settings, never on the sign-in page, and
+        // always shown after 4.5 seconds at the latest.
         startHeaderFade: function() {
             if (this.fadeStarted) {
                 return;
@@ -1374,9 +1411,11 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 const link = stack && stack.querySelector('a[href="#/"]');
                 return link ? { stack, link } : null;
             };
-            // true once something has pushed the logo to where it sat last time
-            // (KefinTweaks' menu button arriving, for one)
-            let naturalOk = false;
+            // Where the logo is without the space kept free for it
+            const naturalLeft = () => {
+                const parts = logoParts();
+                return parts ? parts.link.getBoundingClientRect().left - (parseFloat(parts.stack.style.marginLeft) || 0) : null;
+            };
             const settle = () => {
                 const parts = logoParts();
                 if (!parts || !cachedLeft) {
@@ -1384,7 +1423,6 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 }
                 parts.stack.style.marginLeft = '';
                 const need = cachedLeft - parts.link.getBoundingClientRect().left;
-                naturalOk = need <= 2;
                 if (need > 2 && need < 240) {
                     parts.stack.style.marginLeft = need + 'px';
                 }
@@ -1392,11 +1430,11 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
             const t0 = performance.now();
             let last = t0;
-            let kefinDone = false;
             let timer = 0;
-            const onKefin = () => { kefinDone = true; };
-            const expectedIcons = this.expectedHeaderIcons();
-            document.addEventListener('kefinTweaksHomePainted', onKefin);
+            let logoTimer = 0;
+            let syncedAt = 0;
+            let left = null;
+            const expected = this.expectedHeaderIcons();
             const observer = new MutationObserver((records) => {
                 for (const record of records) {
                     const target = record.target && record.target.nodeType === 1 ? record.target : record.target.parentElement;
@@ -1461,20 +1499,25 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 // button) fades in by itself, and the logo's space stays held
                 // until it has arrived
                 this.fadeLateItems(settle);
-                document.removeEventListener('kefinTweaksHomePainted', onKefin);
-                this.saveRevealIcons();
+                this.saveRevealIconsSoon();
                 const root = document.documentElement;
                 root.classList.add('customTabsReveal');
-                root.classList.remove('customTabsHold', 'customTabsLogoWait');
+                root.classList.remove('customTabsHold');
                 window.setTimeout(() => root.classList.remove('customTabsReveal'), 900);
             };
+
+            // The logo doesn't wait for the rest, and the rest not for the logo
+            logoTimer = window.setInterval(() => {
+                const elapsed = performance.now() - t0;
+                if (elapsed >= 4000 || logoReady(elapsed)) {
+                    window.clearInterval(logoTimer);
+                    document.documentElement.classList.remove('customTabsLogoWait');
+                }
+            }, 50);
 
             timer = window.setInterval(() => {
                 const now = performance.now();
                 const elapsed = now - t0;
-                if (elapsed >= 4000 || logoReady(elapsed)) {
-                    document.documentElement.classList.remove('customTabsLogoWait');
-                }
                 if (elapsed >= 4500) {
                     reveal();
                     return;
@@ -1488,20 +1531,30 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     return;
                 }
 
-                const kefin = !!(window.KefinTweaksConfig || document.querySelector('script[src*="kefintweaks" i]'));
-                const onHome = /^#\/(home(\?.*)?)?$/i.test(window.location.hash || '#/');
-                // with the logo's last position known, the late menu button shows
-                // itself by pushing the logo there; otherwise wait for KefinTweaks
-                const kefinOk = !kefin || kefinDone || (cachedLeft ? elapsed >= 800 : false)
-                    || elapsed >= 3500 || (!onHome && elapsed >= 3000);
-                // every icon that was there at the last two reveals is there again
-                // (the six-second limit and the 4.5 s one below still apply)
+                if (!this.headerSynced) {
+                    return;
+                }
+                syncedAt = syncedAt || now;
+                this.clearMenuButton(document.querySelector('.MuiAppBar-root .MuiToolbar-root'));
+                settle();
+                // Late styles move the header without changing its elements
+                const leftNow = naturalLeft();
+                if (left === null || leftNow === null || Math.abs(leftNow - left) > 1) {
+                    left = leftNow;
+                    last = now;
+                }
+
+                // Complete: everything that was there at the last two page loads
+                // is there again, and the logo has been pushed to its place. What
+                // is missing longer than usual isn't waited for.
+                const waited = now - syncedAt;
                 const present = this.headerIconLabelsNow();
-                const iconsOk = elapsed >= 4000 || expectedIcons.every((label) => present.indexOf(label) !== -1);
-                if (this.headerSynced && kefinOk && iconsOk && now - last >= 400) {
+                const complete = expected.length > 0 && expected.every((label) => present.indexOf(label) !== -1)
+                    && (!cachedLeft || (left !== null && Math.abs(cachedLeft - left) <= 2));
+                if ((complete || waited >= 700) && now - last >= 100 || waited >= 1200) {
                     reveal();
                 }
-            }, 100);
+            }, 50);
         },
 
         // Fetch the tab configuration once and share it between both layouts.
@@ -5636,5 +5689,6 @@ if (typeof window.customTabsPlugin == 'undefined') {
     window.customTabsPlugin.startPhoneMore();
     window.customTabsPlugin.startLeftMore();
     window.customTabsPlugin.startHeaderFade();
+    window.customTabsPlugin.startEarly();
     console.log('CustomTabs: Plugin setup complete');
 }
