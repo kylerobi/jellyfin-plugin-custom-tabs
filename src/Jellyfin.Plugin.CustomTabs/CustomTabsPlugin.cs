@@ -51,6 +51,10 @@ public class CustomTabsPlugin : BasePlugin<PluginConfiguration>, IHasPluginConfi
             incoming.LeftMenu ??= new Configuration.UserMenuConfig();
             incoming.LeftMenu.Sections ??= Array.Empty<Configuration.UserMenuSection>();
             incoming.LeftMenu.Items ??= Array.Empty<Configuration.UserMenuItem>();
+            // (not sent by a settings page from before this setting existed)
+            incoming.DashboardMenu ??= new Configuration.UserMenuConfig();
+            incoming.DashboardMenu.Sections ??= Array.Empty<Configuration.UserMenuSection>();
+            incoming.DashboardMenu.Items ??= Array.Empty<Configuration.UserMenuItem>();
             // A settings page still open from before an update doesn't send
             // the links, and no page decides whether they were taken over
             incoming.MenuLinks ??= Configuration.MenuLinks ?? new List<Configuration.MenuLink>();
@@ -70,7 +74,8 @@ public class CustomTabsPlugin : BasePlugin<PluginConfiguration>, IHasPluginConfi
                     .Concat(config.HeaderIconOverrides.Select(icon => icon.ImageUrl))
                     .Concat(config.UserMenu.Items.Select(item => item.ImageUrl))
                     .Concat(config.LeftMenu.Items.Select(item => item.ImageUrl))
-                    .Concat(config.UserMenu.Sections.Concat(config.LeftMenu.Sections).Select(section => section.ImageUrl))
+                    .Concat(config.DashboardMenu.Items.Select(item => item.ImageUrl))
+                    .Concat(config.UserMenu.Sections.Concat(config.LeftMenu.Sections).Concat(config.DashboardMenu.Sections).Select(section => section.ImageUrl))
                     .Concat((config.MenuLinks ?? new List<Configuration.MenuLink>()).Select(link => link.ImageUrl)));
         }
     }

@@ -26,6 +26,7 @@
                 <button type="button" class="customTabNavButton" data-show-section="left-menu">Left menu</button>
                 <button type="button" class="customTabNavButton" data-show-section="menu-links">Menu links</button>
                 <button type="button" class="customTabNavButton" data-show-section="menu">User menu</button>
+                <button type="button" class="customTabNavButton" data-show-section="dashboard-menu">Dashboard menu</button>
                 <button type="button" class="customTabNavButton" data-show-section="general">General</button>
             </div>
             <div data-section="tabs">
@@ -143,18 +144,20 @@
                     <div class="fieldDescription checkboxFieldDescription">Keeps the header's tabs and icons hidden while the page loads and shows them together once they are all in place, so the header doesn't change in steps. The logo stays visible, with the server's remembered name in place of Jellyfin's stock "Jellyfin" while it loads, and its picture waits for your custom CSS so the stock logo never shows first. Shown after at most six seconds even if something is slow. Applies to the newer header layout, from a browser's second visit on.</div>
                 </div>
             </div>
-            <div data-section="general" style="margin-top:2.5em;">
-                <h2 class="sectionTitle">Dashboard menu</h2>
+            <div class="customTabOrderSection" data-section="dashboard-menu">
+                <h2 class="sectionTitle">Edit the Dashboard menu</h2>
+                <div class="fieldDescription">The menu on the left of the Dashboard, where you are now. Turn on editing to arrange it: change the order, split it into sections, put sections inside others, let them fold, move entries between sections, rename them, change their icons or images, hide them, and add your own links. Saving changes the menu right away. Hiding an entry only takes it out of the menu; its page still works. Libraries and Playback move together with the pages that open under them. The page of a plugin you install later joins the section with the Plugins page.</div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="customTabCheckboxLabel">
-                        <input type="checkbox" class="customTabCheckbox" id="chkGroupDashboardPages" checked />
-                        <span>Put the plugins' pages under one item that folds</span>
+                        <input type="checkbox" class="customTabCheckbox" id="chkDashboardMenuEnabled" />
+                        <span>Edit the Dashboard menu with the sections below</span>
                     </label>
-                    <div class="fieldDescription checkboxFieldDescription">Gathers the pages of the KyleRobi catalog's plugins under one item in the Plugins part of the Dashboard's menu. Click it to open or close it; it starts closed, and your browser remembers your choice. Only used when there are at least two pages to gather.</div>
                 </div>
-                <div class="inputContainer">
-                    <label class="inputLabel inputLabelUnfocused" style="display:block;" for="txtDashboardGroupName">Name of the item</label>
-                    <input type="text" id="txtDashboardGroupName" class="customTabDetailInput" maxlength="60" placeholder="KyleRobi Catalog" />
+                <div id="dashboardMenuEditor" style="margin-top:1em;"></div>
+                <div class="customTabListActions" style="justify-content:flex-start;">
+                    <button id="btnAddDashboardMenuSection" is="emby-button" type="button" class="emby-button raised"><span>Add section</span></button>
+                    <button id="btnAddDashboardMenuLink" is="emby-button" type="button" class="emby-button raised"><span>Add link</span></button>
+                    <button id="btnResetDashboardMenu" is="emby-button" type="button" class="emby-button raised"><span>Reset to default sections</span></button>
                 </div>
             </div>
             <div class="customTabSaveBar">
@@ -393,10 +396,9 @@
                         Tabs: [],
                         ShowSettingsLink: document.querySelector('#chkShowSettingsLink').checked,
                         FadeInHeader: document.querySelector('#chkFadeInHeader').checked,
-                        GroupDashboardPages: document.querySelector('#chkGroupDashboardPages').checked,
-                        DashboardGroupName: document.querySelector('#txtDashboardGroupName').value.trim(),
                         UserMenu: CustomTabsConfig.menuEditors.user.collect(),
                         LeftMenu: CustomTabsConfig.menuEditors.left.collect(),
+                        DashboardMenu: CustomTabsConfig.menuEditors.dashboard.collect(),
                         MenuLinks: CustomTabsConfig.menuLinks.map(function (l) {
                             return { Name: l.Name.trim(), Icon: l.Icon.trim(), Url: l.Url.trim(), ImageUrl: l.ImageUrl.trim(), TintImage: l.TintImage, ShowInHeader: l.ShowInHeader, Enabled: l.Enabled };
                         }),
@@ -470,8 +472,6 @@
                             CustomTabsConfig.stockNames = ['Home', 'Favorites'].concat(results[1]);
                             document.querySelector('#chkShowSettingsLink').checked = config.ShowSettingsLink !== false;
                             document.querySelector('#chkFadeInHeader').checked = config.FadeInHeader !== false;
-                            document.querySelector('#chkGroupDashboardPages').checked = config.GroupDashboardPages !== false;
-                            document.querySelector('#txtDashboardGroupName').value = config.DashboardGroupName || '';
                             CustomTabsConfig.orderLists.tabs.order = (config.TabOrder || []).slice();
                             CustomTabsConfig.orderLists.icons.order = (config.HeaderIconOrder || []).slice();
                             CustomTabsConfig.orderLists.tabs.hidden = (config.HiddenTabs || []).map(function (k) { return String(k).toLowerCase(); });
@@ -523,6 +523,7 @@
                             CustomTabsConfig.loading = false;
                             CustomTabsConfig.renderOrderList();
                             CustomTabsConfig.menuEditors.left.load(config.LeftMenu);
+                            CustomTabsConfig.menuEditors.dashboard.load(config.DashboardMenu);
                             CustomTabsConfig.openLinkedSection();
                         })
                         .catch(function (error) {
@@ -694,7 +695,7 @@
                     CustomTabsConfig.showSection('tabs');
                     CustomTabsConfig.btnAddCustomTab.addEventListener("click", CustomTabsConfig.addCustomTabNew);
                     CustomTabsConfig.btnSave.addEventListener("click", CustomTabsConfig.saveConfig);
-                    [['User', CustomTabsConfig.menuEditors.user], ['Left', CustomTabsConfig.menuEditors.left]].forEach(function (menu) {
+                    [['User', CustomTabsConfig.menuEditors.user], ['Left', CustomTabsConfig.menuEditors.left], ['Dashboard', CustomTabsConfig.menuEditors.dashboard]].forEach(function (menu) {
                         document.querySelector('#btnAdd' + menu[0] + 'MenuSection').addEventListener('click', menu[1].addSection);
                         document.querySelector('#btnAdd' + menu[0] + 'MenuLink').addEventListener('click', menu[1].addLink);
                         document.querySelector('#btnReset' + menu[0] + 'Menu').addEventListener('click', menu[1].reset);
@@ -1974,9 +1975,10 @@
                             });
                             ed.menu = um;
                             document.querySelector(opts.enabled).checked = um.enabled;
-                            document.querySelector(opts.dedupe).checked = um.dedupe;
+                            if (opts.dedupe) { document.querySelector(opts.dedupe).checked = um.dedupe; }
                             ed.mergeSeen();
                             ed.render();
+                            ed.loaded = true;
                         },
                         seen: function () {
                             try {
@@ -2007,7 +2009,7 @@
                         splitMarked: function (seen) {
                             const marked = [];
                             const rest = seen.map(function (section) {
-                                return section.filter(function (e) { if (e.section && !e.gone) { marked.push(e); } return !e.section; });
+                                return section.filter(function (e) { if (e.section && !e.gone) { marked.push(e); } return !e.section && !e.gone; });
                             });
                             return {
                                 rest: rest,
@@ -2094,7 +2096,8 @@
                                 const kin = section.some(function (e) { return e.key === 'stock:dashboard'; }) ? ['stock:dashboard']
                                     : (opts.keepKinds ? section.map(function (e) { return e.key; }) : []);
                                 const home = um.sections.slice().reverse().find(function (s) { return s.keys.some(function (k) { return kin.indexOf(k) !== -1 && keys.indexOf(k) === -1; }); });
-                                const target = home || um.sections.slice().reverse().find(function (s) { return !s.level; }) || um.sections[um.sections.length - 1];
+                                const target = (opts.newHome && section.some(function (e) { return e.key === opts.newHome; })
+                                    && um.sections.find(function (s) { return s.keys.indexOf(opts.newHome) !== -1; })) || home || um.sections.slice().reverse().find(function (s) { return !s.level; }) || um.sections[um.sections.length - 1];
                                 target.keys.push.apply(target.keys, keys);
                             });
                             split.place();
@@ -2284,7 +2287,11 @@
                                         list.appendChild(ed.details(key));
                                     }
                                 });
-                                if (!section.keys.length) {
+                                if (opts.fixed && section === ed.fixedHome()) {
+                                    const fixed = opts.fixed();
+                                    if (fixed) { list.appendChild(fixed); }
+                                }
+                                if (!list.children.length) {
                                     const empty = document.createElement('li');
                                     empty.className = 'customTabOrderRow';
                                     empty.textContent = 'Empty. Move an entry here, or add a link.';
@@ -2296,6 +2303,13 @@
                                 cards[si] = card;
                                 (section.level ? cards[ed.parentOf(si)] : root).appendChild(card);
                             });
+                        },
+                        // The section an entry goes with that can't be moved. Same rule
+                        // as arrangeLeftMenu in addCustomTabs.js.
+                        fixedHome: function () {
+                            const all = ed.menu.sections;
+                            return all.find(function (s) { return s.keys.indexOf(opts.newHome) !== -1; })
+                                || all.slice().reverse().find(function (s) { return !s.level; });
                         },
                         row: function (key, section, i) {
                             const um = ed.menu;
@@ -2362,7 +2376,7 @@
                                 box.appendChild(CustomTabsConfig.umField('Address (a Jellyfin page such as #/home, or a full https:// link)',
                                     CustomTabsConfig.umInput(o.Url, '#/home or https://example.com', function (v) { o.Url = v; })));
                                 box.appendChild(CustomTabsConfig.umCheck('Open in a new tab', o.NewTab, function (v) { o.NewTab = v; }));
-                                box.appendChild(CustomTabsConfig.umCheck('Only show to administrators', o.AdminOnly, function (v) { o.AdminOnly = v; }));
+                                if (!opts.adminsOnly) { box.appendChild(CustomTabsConfig.umCheck('Only show to administrators', o.AdminOnly, function (v) { o.AdminOnly = v; })); }
                             }
                             CustomTabsConfig.umLook(box, o, 'keeps the original');
                             if (custom) {
@@ -2446,7 +2460,7 @@
                             um.sections.forEach(function (s) { s.keys.forEach(function (k) { used[k] = true; }); });
                             return {
                                 Enabled: document.querySelector(opts.enabled).checked,
-                                RemoveDuplicates: document.querySelector(opts.dedupe).checked,
+                                RemoveDuplicates: !!opts.dedupe && document.querySelector(opts.dedupe).checked,
                                 Sections: um.sections.map(function (s) { return { Id: s.id, Title: (s.title || '').trim(), Collapsible: !!s.fold, StartCollapsed: !!(s.fold && s.foldStart), Nested: !!s.nested, Level: s.level || 0,
                                     Icon: (s.Icon || '').trim(), ImageUrl: (s.ImageUrl || '').trim(), TintImage: !!s.TintImage, Keys: s.keys.slice() }; }),
                                 Items: Object.keys(um.items).filter(function (k) { return used[k]; }).map(function (k) {
@@ -2510,6 +2524,48 @@
                     });
                     return sections.filter(function (s) { return s.keys.length; });
                 },
+                // The Dashboard's menu as it was last seen in this browser
+                // (recordDashboardMenu in addCustomTabs.js); this page has it too
+                dashboardMenuRecord: function () {
+                    try {
+                        return JSON.parse(window.localStorage.getItem('customTabs.dashboardMenu') || 'null') || {};
+                    } catch (e) {
+                        return {};
+                    }
+                },
+                // Default layout: as Jellyfin has it
+                defaultDashboardSections: function (seen) {
+                    const titles = CustomTabsConfig.dashboardMenuRecord().titles || [];
+                    const placed = {};
+                    const sections = [];
+                    seen.forEach(function (section, n) {
+                        const keys = section.map(function (e) { return e.key; }).filter(function (k) { const first = !placed[k]; placed[k] = true; return first; });
+                        if (!keys.length) { return; }
+                        if (n < titles.length || !sections.length) {
+                            sections.push({ id: CustomTabsConfig.newId(), title: titles[n] || '', keys: keys });
+                        } else {
+                            // from the saved sections, not seen in this browser
+                            sections[sections.length - 1].keys.push.apply(sections[sections.length - 1].keys, keys);
+                        }
+                    });
+                    return sections;
+                },
+                dashboardCatalogRow: function () {
+                    if (!CustomTabsConfig.dashboardMenuRecord().catalog) { return null; }
+                    const row = document.createElement('li');
+                    row.className = 'customTabOrderRow customTabFixedRow';
+                    const lock = document.createElement('span');
+                    lock.className = 'material-icons lock';
+                    lock.setAttribute('aria-hidden', 'true');
+                    const name = document.createElement('span');
+                    name.className = 'customTabOrderName';
+                    name.textContent = 'KyleRobi Catalog';
+                    const note = document.createElement('span');
+                    note.style.opacity = '.7';
+                    note.textContent = 'Always stays here';
+                    row.append(lock, name, note);
+                    return row;
+                },
                 removeTab: function(elem) {
                     elem.remove();
                     CustomTabsConfig.renderOrderList();
@@ -2525,8 +2581,25 @@
                     storage: 'customTabs.leftMenu', linksTitle: 'Browse', keepKinds: true,
                     alsoSeen: CustomTabsConfig.leftMenuSeen, defaults: CustomTabsConfig.defaultLeftMenuSections,
                     enabled: '#chkLeftMenuEnabled', dedupe: '#chkLeftMenuDedupe', root: '#leftMenuEditor'
+                }),
+                dashboard: CustomTabsConfig.createMenuEditor({
+                    storage: 'customTabs.dashboardMenu', linksTitle: 'Links', keepKinds: true, adminsOnly: true,
+                    defaults: CustomTabsConfig.defaultDashboardSections, newHome: 'stock:/dashboard/plugins', fixed: CustomTabsConfig.dashboardCatalogRow,
+                    enabled: '#chkDashboardMenuEnabled', root: '#dashboardMenuEditor'
                 })
             };
+
+            // The Dashboard's menu is complete (or has changed) after this page
+            // was opened
+            window.removeEventListener('customTabsDashboardMenu', window.__customTabsMenuSeen);
+            window.__customTabsMenuSeen = function () {
+                const editor = CustomTabsConfig.menuEditors.dashboard;
+                if (editor.loaded && document.querySelector('#dashboardMenuEditor')) {
+                    editor.mergeSeen();
+                    editor.render();
+                }
+            };
+            window.addEventListener('customTabsDashboardMenu', window.__customTabsMenuSeen);
 
             // view.addEventListener("viewshow", function (e) {
             document.querySelector('#customTabsConfigurationPage').addEventListener("pageshow", function () {

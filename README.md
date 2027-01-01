@@ -8,7 +8,7 @@
     <a href="https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus/releases/latest"><img alt="Current release" src="https://img.shields.io/github/v/release/kylerobi/jellyfin-plugin-tabs-and-menus.svg" /></a>
 </p>
 
-Tabs and Menus adds your own tabs and menu links to the Jellyfin web client, such as a request page, a calendar or a help page. It also lets you arrange the rest of the navigation: the order, names and icons of Jellyfin's own tabs, the header icons, the left menu and the user menu. Everything is set up on one page in the Dashboard.
+Tabs and Menus adds your own tabs and menu links to the Jellyfin web client, such as a request page, a calendar or a help page. It also lets you arrange the rest of the navigation: the order, names and icons of Jellyfin's own tabs, the header icons, the left menu, the user menu and the menu of the Dashboard. Everything is set up on one page in the Dashboard.
 
 It was called **Custom Tabs** up to version 2.0.0, and now includes the **Custom Menu Links** plugin. See [Updating](#updating-from-custom-tabs-or-custom-menu-links).
 
@@ -214,7 +214,21 @@ There are two ways to use this section:
 
 - **Link to these settings in the user menu** adds a **Tabs and Menus** item to the user menu and to the Admin section of Jellyfin's Settings page. Only administrators see it.
 - **Fade in the header when it has loaded** keeps the tabs and icons hidden for a moment, until they are all in place. An icon that another plugin adds much later fades in by itself. It applies to the newer header layout, from a browser's second visit on.
-- **Dashboard menu** puts the pages of the KyleRobi catalog's plugins, this one included, under one item in the Dashboard's own menu, which opens and closes with a click. It starts closed, and each browser remembers the choice. You can rename the item or turn it off.
+
+### Dashboard menu
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-menu-edited.png" width="200" alt="An edited Dashboard menu: Users comes first, Live TV is one entry inside Devices, and an entry called Playback tools holds two plugins">
+  <img src="docs/screenshots/settings-dashboard-menu.png" width="520" alt="The Dashboard menu settings, with a card for each section, one of them inside the Plugins section">
+</p>
+
+Arranges the menu on the left of the Dashboard, for administrators. It works like the **Left menu** settings: tick **Edit the Dashboard menu with the sections below**, then change the order, put sections inside others, let them fold, move, rename or hide entries, change their icons, and add your own links. The menu changes as soon as you save.
+
+- To nest entries, add a section, choose **One entry that opens**, move the entries to it, and use → to put it inside the section above it.
+- Libraries and Playback move together with the pages that open under them.
+- Hiding an entry only takes it out of the menu. Its page still works.
+- The page of a plugin you install later joins the section with the Plugins page.
+- **KyleRobi Catalog** holds the pages of the catalog's plugins, this one included, once there are at least two. It opens and closes with a click, starts closed, and always stays in the section with the Plugins page.
 
 <p align="center">
   <img src="docs/screenshots/dashboard-menu.png" width="250" alt="The Dashboard menu with the KyleRobi Catalog item open, listing the settings pages of the installed plugins from the catalog">

@@ -45,15 +45,16 @@ namespace Jellyfin.Plugin.CustomTabs.Controller
                 HeaderIconOverrides = config.HeaderIconOverrides,
                 ShowSettingsLink = config.ShowSettingsLink,
                 FadeInHeader = config.FadeInHeader,
-                DashboardGroup = config.GroupDashboardPages && User.IsInRole("Administrator")
+                // The KyleRobi catalog's plugins share one item in the Dashboard's menu
+                DashboardGroup = User.IsInRole("Administrator")
                     ? new
                     {
-                        Name = config.DashboardGroupName,
                         Pages = CatalogPlugins.PageNames(m_plugins)
                     }
                     : null,
                 UserMenu = ForCurrentUser(config.UserMenu),
-                LeftMenu = ForCurrentUser(config.LeftMenu)
+                LeftMenu = ForCurrentUser(config.LeftMenu),
+                DashboardMenu = User.IsInRole("Administrator") ? config.DashboardMenu : null
             });
         }
 

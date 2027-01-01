@@ -1681,6 +1681,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.userMenuOrder = Array.isArray(menuOrder) ? menuOrder.map((k) => String(k).toLowerCase()) : [];
             this.applyUserMenuSettings(order.UserMenu || order.userMenu);
             this.leftMenu = this.readMenuSettings(order.LeftMenu || order.leftMenu);
+            this.dashboardMenu = this.readMenuSettings(order.DashboardMenu || order.dashboardMenu);
             this.leftMenuVersion++;
             if (this.scheduleLeftMore) {
                 this.scheduleLeftMore();
@@ -1695,7 +1696,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             this.fadeInHeader = fade !== false;
             const group = order.DashboardGroup || order.dashboardGroup;
             this.dashboardGroup = group ? {
-                name: String(group.Name || group.name || '').trim() || 'KyleRobi Catalog',
+                name: 'KyleRobi Catalog',
                 pages: group.Pages || group.pages || []
             } : null;
             this.headerIconOverrides = {};
@@ -1810,7 +1811,17 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
         // The Dashboard's menu lists every plugin's page. Those of the
         // catalog's plugins go under one item that folds. Jellyfin's own
-        // links are only hidden; the copies here click them.
+        // links are only hidden; the copies here click them. It can't be moved
+        // or changed: when the menu is edited, it stays at the end of the
+        // section with the Plugins page (see .customTabsCatalogPlace).
+        catalogLinks: function(list) {
+            const settings = this.isAuthenticated() ? this.dashboardGroup : null;
+            const pageOf = (link) => new URLSearchParams((link.getAttribute('href') || '').split('?')[1] || '').get('name') || '';
+            const links = settings ? Array.from(list.querySelectorAll('a[href*="configurationpage"]'))
+                .filter((link) => !link.closest('.customTabsDashGroup') && settings.pages.indexOf(pageOf(link)) !== -1) : [];
+            return links.length < 2 ? [] : links;
+        },
+
         ensureDashboardGroup: function() {
             const list = document.querySelector('ul[aria-labelledby="plugins-subheader"]');
             if (!list) {
@@ -1826,14 +1837,11 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 this.dashboardObserver.observe(list, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'href'] });
             }
 
-            const settings = this.isAuthenticated() ? this.dashboardGroup : null;
-            let root = list.querySelector('.customTabsDashGroup');
+            const settings = this.dashboardGroup;
+            const place = list.parentElement.querySelector('.customTabsCatalogPlace');
+            let root = list.parentElement.querySelector('.customTabsDashGroup');
             const links = Array.from(list.querySelectorAll('a[href*="configurationpage"]')).filter((link) => !link.closest('.customTabsDashGroup'));
-            const pageOf = (link) => new URLSearchParams((link.getAttribute('href') || '').split('?')[1] || '').get('name') || '';
-            let members = settings ? links.filter((link) => settings.pages.indexOf(pageOf(link)) !== -1) : [];
-            if (members.length < 2) {
-                members = [];
-            }
+            const members = this.catalogLinks(list);
             links.forEach((link) => {
                 const grouped = members.indexOf(link) !== -1;
                 if (link.classList.contains('customTabsGrouped') !== grouped) {
@@ -1888,7 +1896,17 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 const box = document.createElement('div');
                 box.setAttribute('role', 'group');
                 root.append(head, box);
-                list.appendChild(root);
+            }
+            if (place ? root.previousSibling !== place : root.parentElement !== list) {
+                if (place) {
+                    place.after(root);
+                } else {
+                    list.appendChild(root);
+                }
+            }
+            const indent = place ? place.dataset.ctIndent : '';
+            if (root.style.marginInlineStart !== indent) {
+                root.style.marginInlineStart = indent;
             }
 
             const [head, box] = root.children;
@@ -2969,9 +2987,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
                         childList: true, subtree: true, characterData: true,
                         attributes: true, attributeFilter: ['class', 'href', 'target', 'style', 'hidden']
                     });
-                    if (!classic) {
+                    if (!classic && paper !== box) {
                         // The phone drawer stays in the page while it is closed;
-                        // opening it only changes its style
+                        // opening it only changes its style (observing the same
+                        // element again would replace the options above)
                         observer.observe(paper, { attributes: true, attributeFilter: ['style'] });
                     }
                     this.syncLeftMenu(state);
@@ -2986,6 +3005,94 @@ if (typeof window.customTabsPlugin == 'undefined') {
             // (the newer layout keeps the classic one's menu in the page, unused)
             return state.classic ? !document.querySelector('.MuiAppBar-root') : (!!state.box.querySelector('a[href="#/home"]')
                 && !state.box.querySelector('a[href^="#/dashboard"]'));
+        },
+
+        // The Dashboard's own menu, edited the same way. Its entries are known
+        // by their address, so the language doesn't matter.
+        dashboardMenu: null,
+
+        isDashboardMenu: function(state) {
+            return !state.classic && !!state.box.querySelector('ul[aria-labelledby="plugins-subheader"]');
+        },
+
+        dashboardSources: function(state) {
+            const catalog = this.catalogLinks(state.box.querySelector('ul[aria-labelledby="plugins-subheader"]'));
+            const lists = Array.from(state.box.children).filter((el) => el.matches('ul.MuiList-root'));
+            return lists.flatMap((list) => {
+                const group = (list.getAttribute('aria-labelledby') || '').replace(/-subheader$/, '');
+                return Array.from(list.querySelectorAll('a, [role="button"]'))
+                    .filter((link) => !link.closest('.customTabsDashGroup, .MuiCollapse-root') && catalog.indexOf(link) === -1)
+                    .map((link) => {
+                        if (link.querySelector('h6')) {
+                            return { link: link, key: 'stock:server name', label: 'Server name and version', group: '', server: true };
+                        }
+                        const label = this.leftMenuLabel(link);
+                        const href = link.getAttribute('href');
+                        if (href !== null) {
+                            return { link: link, key: 'stock:' + this.dashboardKey(href), label: label, group: group };
+                        }
+                        // Jellyfin's own entries that open (Libraries, Playback) have
+                        // no address; their pages are only there while they are open
+                        const icon = link.querySelector('.MuiListItemIcon-root [data-testid]');
+                        const after = (link.closest('li') || link).nextElementSibling;
+                        return {
+                            link: link, key: 'stock:opens ' + (icon ? icon.getAttribute('data-testid') : label).toLowerCase(), label: label, group: group,
+                            inner: after && after.matches('.MuiCollapse-root') ? Array.from(after.querySelectorAll('a')) : []
+                        };
+                    }).filter((source) => source.label);
+            });
+        },
+
+        dashboardKey: function(href) {
+            try {
+                href = decodeURIComponent(href);
+            } catch (e) {
+                // a stray % in it: as it is
+            }
+            return href.replace(/^#/, '').toLowerCase();
+        },
+
+        // What the menu holds, for the settings page: a list per section, with
+        // the sections' names. A plugin's page that is no longer there is kept
+        // as gone, so it has its place again if it comes back.
+        recordDashboardMenu: function(state, sources) {
+            try {
+                const stored = window.localStorage.getItem('customTabs.dashboardMenu');
+                let old = null;
+                try {
+                    old = JSON.parse(stored || 'null');
+                } catch (e) {
+                    // nothing kept yet
+                }
+                const list = state.box.querySelector('ul[aria-labelledby="plugins-subheader"]');
+                const loaded = !!list.querySelector('a[href*="configurationpage"]');
+                const ids = Array.from(new Set(sources.map((s) => s.group)));
+                const sections = ids.map((id) => sources.filter((s) => s.group === id).map((s) => ({ key: s.key, label: s.label })));
+                const here = new Set(sources.map((s) => s.key));
+                ((old && Array.isArray(old.sections)) ? old.sections : []).forEach((section, i) => section.forEach((e) => {
+                    if (!here.has(e.key)) {
+                        const at = ids.indexOf(old.ids[i]);
+                        here.add(e.key);
+                        sections[at === -1 ? sections.length - 1 : at].push(Object.assign({}, e, { gone: loaded || e.gone || undefined }));
+                    }
+                }));
+                const json = JSON.stringify({
+                    ids: ids,
+                    titles: ids.map((id) => {
+                        const title = id && document.getElementById(id + '-subheader');
+                        return title ? title.textContent.trim() : '';
+                    }),
+                    sections: sections,
+                    catalog: loaded ? this.catalogLinks(list).length > 0 : !!(old && old.catalog)
+                });
+                if (json !== stored) {
+                    window.localStorage.setItem('customTabs.dashboardMenu', json);
+                    // The settings page can be open before the menu is complete
+                    window.dispatchEvent(new CustomEvent('customTabsDashboardMenu'));
+                }
+            } catch (e) {
+                // storage blocked: the settings page can't list them
+            }
         },
 
         leftMenuLabel: function(link) {
@@ -3087,20 +3194,29 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
         syncLeftMenu: function(state) {
             state.version = this.leftMenuVersion;
-            const settings = this.leftMenu;
+            const dash = this.isDashboardMenu(state);
+            if (state.dash !== dash) {
+                this.undoLeftMenu(state);
+                state.dash = dash;
+            }
+            const settings = dash ? this.dashboardMenu : this.leftMenu;
             const on = settings && settings.Enabled && settings.Sections.some((s) => s.Keys.length);
-            if (!this.isAuthenticated() || !this.isAppMenu(state)) {
+            if (!this.isAuthenticated() || !(dash ? this.dashboardGroup : this.isAppMenu(state))) {
                 this.undoLeftMenu(state);
                 return;
             }
             try {
-                const sources = this.leftMenuSources(state);
-                this.recordLeftMenu(sources);
+                const sources = dash ? this.dashboardSources(state) : this.leftMenuSources(state);
+                if (dash) {
+                    this.recordDashboardMenu(state, sources);
+                } else {
+                    this.recordLeftMenu(sources);
+                }
                 if (!on || !sources.length) {
                     this.undoLeftMenu(state);
                     return;
                 }
-                const sig = this.leftMenuVersion + sources.map((s) => s.group + s.link.outerHTML
+                const sig = this.leftMenuVersion + sources.map((s) => s.group + [s.link].concat(s.inner || []).map((el) => el.outerHTML).join('')
                     .replace(/\s?\bMui-(selected|focusVisible)\b|\saria-current="[^"]*"/g, '')).join('\n');
                 if (state.sig !== sig || !state.root) {
                     this.drawLeftMenu(state, settings, sources);
@@ -3124,11 +3240,15 @@ if (typeof window.customTabsPlugin == 'undefined') {
             } catch (e) {
                 console.error('CustomTabs: could not draw the left menu, showing the original', e);
                 this.undoLeftMenu(state);
+            } finally {
+                if (dash) {
+                    this.ensureDashboardGroup();
+                }
             }
         },
 
         // Which entries go where: [{ section, entries: [{source} or {item}] }]
-        arrangeLeftMenu: function(settings, sources) {
+        arrangeLeftMenu: function(settings, sources, dash) {
             const items = {};
             settings.Items.forEach((i) => { items[i.Key] = i; });
 
@@ -3171,6 +3291,13 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const ends = layout.filter((part) => !part.section.Level).reverse();
             const last = ends.find((part) => !has(part, 'admin') && !has(part, 'account')) || ends[0] || layout[layout.length - 1];
             const homes = {};
+            // The Dashboard's plugin pages that are new go with its Plugins page,
+            // and so does the catalog's item, which is always the last one there
+            const plugins = layout.find((part) => part.section.Keys.indexOf('stock:/dashboard/plugins') !== -1);
+            if (dash) {
+                homes.plugins = plugins;
+                (plugins || last).catalog = true;
+            }
             Object.keys(byKey).filter((key) => !done.has(key)).forEach((key) => byKey[key].forEach((source) => {
                 if (source.section) {
                     this.markedLeftSection(layout, source).entries.push({ key: key, source: source, item: items[key] });
@@ -3185,7 +3312,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             layout.forEach((part) => {
                 part.entries = part.entries.filter((e) => !(e.item && e.item.Hidden));
             });
-            return this.nestParts(layout, (part) => part.entries.length > 0);
+            return this.nestParts(layout, (part) => part.entries.length > 0 || !!part.catalog);
         },
 
         // A section with only the links another plugin asked to have together
@@ -3257,17 +3384,18 @@ if (typeof window.customTabsPlugin == 'undefined') {
 
         drawLeftMenu: function(state, settings, sources) {
             this.ensureIconStyles();
-            const layout = this.arrangeLeftMenu(settings, sources);
+            const layout = this.arrangeLeftMenu(settings, sources, state.dash);
             const template = sources.find((s) => !s.server && s.link.tagName === 'A'
                 && (state.classic || s.link.querySelector('.MuiListItemIcon-root')));
             const find = (selector) => Array.from(state.box.querySelectorAll(selector)).find((el) => !el.closest('.customTabsLeftMenu'));
-            const list = find('ul.MuiList-root');
+            const list = (state.dash && find('ul[aria-labelledby="plugins-subheader"]')) || find('ul.MuiList-root');
+            const focused = state.rows.find((row) => row.link === document.activeElement);
             const divider = find('hr.MuiDivider-root');
             const subheader = find('.MuiListSubheader-root');
 
             if (!state.root) {
                 state.root = document.createElement('div');
-                state.root.className = 'customTabsLeftMenu';
+                state.root.className = 'customTabsLeftMenu' + (state.dash ? ' customTabsDashMenu' : '');
                 state.root.addEventListener('click', (e) => this.leftMenuClick(state, e), true);
             }
             state.rows = [];
@@ -3275,7 +3403,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             let previous = null;
             layout.forEach((part) => {
                 const joined = !!previous && !part.parent && this.joinsPrevious(part.section, previous);
-                if (previous && !part.parent && !joined && (!state.classic || !part.section.Title)) {
+                if (previous && !part.parent && !joined && (!(state.classic || state.dash) || !part.section.Title)) {
                     const line = document.createElement('div');
                     line.className = divider ? divider.className.replace(/\bcustomTabs\S+/g, '') : '';
                     line.classList.add('customTabsLeftDivider');
@@ -3289,16 +3417,18 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 } else if (joined && !state.classic) {
                     parts[parts.length - 1].style.paddingBottom = '0';
                     group.style.paddingTop = '0';
+                } else if (state.dash && !parts.length && part.entries[0] && part.entries[0].source && part.entries[0].source.server) {
+                    group.style.paddingBlock = '0';
                 }
                 const nest = part.section.Nested && this.leftNestRow(state, part.section, template);
                 if (nest) {
                     group.classList.add('customTabsNested');
-                    this.foldLeftNest(group, nest, part.section);
+                    this.foldLeftNest(group, nest, part.section, state.dash);
                 } else if (part.section.Title) {
                     const heading = document.createElement(state.classic ? 'h3' : 'li');
                     heading.className = state.classic ? 'sidebarHeader'
                         : 'customTabsLeftHeading ' + (subheader ? subheader.className : 'customTabsLeftHeadingPlain');
-                    const foldKey = this.foldKey('left', part.section);
+                    const foldKey = this.foldKey(state.dash ? 'dash' : 'left', part.section);
                     if (foldKey) {
                         this.foldLeftHeading(group, heading, part.section, foldKey);
                     } else {
@@ -3319,7 +3449,19 @@ if (typeof window.customTabsPlugin == 'undefined') {
                         this.indentMenuPart(row, part.inner);
                         group.appendChild(row);
                     }
+                    ((entry.source && entry.source.inner) || []).forEach((link) => {
+                        const inner = this.leftMenuRow(state, { key: 'stock:' + this.dashboardKey(link.getAttribute('href') || ''), source: { link: link }, inner: true }, template);
+                        this.indentMenuPart(inner, part.inner + 1);
+                        group.appendChild(inner);
+                    });
                 });
+                if (part.catalog) {
+                    const place = document.createElement('li');
+                    place.className = 'customTabsCatalogPlace';
+                    place.hidden = true;
+                    place.dataset.ctIndent = part.inner ? part.inner * 16 + 'px' : '';
+                    group.appendChild(place);
+                }
                 part.group = group;
                 if (part.parent) {
                     // inside the other one, so it folds with it
@@ -3336,6 +3478,10 @@ if (typeof window.customTabsPlugin == 'undefined') {
             state.root.replaceChildren(...parts);
             if (state.paper.scrollTop !== top) {
                 state.paper.scrollTop = top;
+            }
+            const again = focused && state.rows.find((row) => row.key === focused.key);
+            if (again) {
+                again.link.focus({ preventScroll: true });
             }
         },
 
@@ -3363,14 +3509,14 @@ if (typeof window.customTabsPlugin == 'undefined') {
             return row;
         },
 
-        foldLeftNest: function(group, row, section) {
+        foldLeftNest: function(group, row, section, dash) {
             const button = row.matches('a') ? row : row.querySelector('a');
             button.removeAttribute('href');
             button.setAttribute('role', 'button');
             button.setAttribute('tabindex', '0');
             button.classList.add('customTabsNestButton');
             button.appendChild(this.foldArrow());
-            this.foldLeftGroup(group, row, button, section, this.foldKey('left', section));
+            this.foldLeftGroup(group, row, button, section, this.foldKey(dash ? 'dash' : 'left', section));
         },
 
         foldLeftGroup: function(group, heading, button, section, foldKey) {
@@ -3433,7 +3579,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
             const source = entry.source;
             // An entry in another style (Jellyfin Enhanced's in the newer
             // layout) is drawn like the ones around it
-            const foreign = source && !state.classic && !source.link.querySelector('.MuiListItemIcon-root');
+            const foreign = source && !entry.inner && !state.classic && !source.link.querySelector('.MuiListItemIcon-root');
             const model = source && !(foreign && template) ? source : template;
             if (!model) {
                 return null;
@@ -3496,6 +3642,15 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 }
             }
             state.rows.push({ link: link, source: source ? source.link : null, key: entry.key });
+            if (source && link.getAttribute('role') === 'button') {
+                link.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        source.link.click();
+                    }
+                });
+            }
             return row;
         },
 
@@ -3515,7 +3670,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                     }
                 }, 50);
             }
-            if (!row.source || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+            if (!row.source || (row.link.hasAttribute('href') && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey))) {
                 return;
             }
             e.preventDefault();
@@ -3942,7 +4097,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + '.customTabsNestButton{cursor:pointer;}'
                 + '.navMenuOption.customTabsNestButton>.customTabsFoldArrow{margin-inline-start:auto;margin-inline-end:.5rem;}'
                 + '.customTabsInside{list-style:none;}'
-                + '.customTabsLeftMenu .customTabsIndent>.MuiListItemButton-root,.customTabsLeftMenu li.customTabsLeftHeading.customTabsIndent{padding-inline-start:calc(16px + 16px * var(--ct-indent));}'
+                + '.customTabsLeftMenu .MuiListItemButton-root.customTabsIndent,.customTabsLeftMenu .customTabsIndent>.MuiListItemButton-root,.customTabsLeftMenu li.customTabsLeftHeading.customTabsIndent{padding-inline-start:calc(16px + 16px * var(--ct-indent));}'
                 + '.customTabsLeftMenu .navMenuOption.customTabsIndent{padding-inline-start:calc(2.4em + 1.5em * var(--ct-indent)) !important;}'
                 + '.customTabsLeftMenu .sidebarHeader.customTabsIndent{margin-inline-start:calc(1.5em * var(--ct-indent));}'
                 + '.customTabsFoldClosed .customTabsFoldArrow{transform:rotate(-90deg);}'
@@ -3968,6 +4123,7 @@ if (typeof window.customTabsPlugin == 'undefined') {
                 + '.customTabsOverrideIcon.material-icons{font-size:20px;}'
                 // The Dashboard menu's folding item, like Jellyfin's Libraries there
                 + '.customTabsDashGroup>[aria-expanded] .material-icons{font-size:1.5rem;}'
+                + '.customTabsDashMenu .customTabsNested.customTabsFoldClosed:has(.Mui-selected)>.customTabsFoldHead{background-color:rgba(128,128,128,.2);}'
                 + '.customTabsDashGroup>[role="group"][hidden]{display:none !important;}'
                 + '.customTabsDashGroup>[role="group"]>a{padding-inline-start:32px;}'
                 // Another icon in one of Jellyfin's (or a plugin's) header buttons

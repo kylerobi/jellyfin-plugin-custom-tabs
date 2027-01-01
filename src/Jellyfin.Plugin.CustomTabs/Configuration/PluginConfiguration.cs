@@ -67,12 +67,6 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
         // and fades them in together once everything is in place
         public bool FadeInHeader { get; set; } = true;
 
-        // Puts the pages of the KyleRobi catalog's plugins under one item that
-        // folds in the Dashboard's menu
-        public bool GroupDashboardPages { get; set; } = true;
-
-        public string DashboardGroupName { get; set; } = string.Empty;
-
         // Per-tab changes to Jellyfin's own tabs (renamed, icon changed or
         // hidden, text hidden), keyed like TabOrder ("stock:<label>")
         public StockTabOverride[] TabOverrides { get; set; } = Array.Empty<StockTabOverride>();
@@ -83,6 +77,10 @@ namespace Jellyfin.Plugin.CustomTabs.Configuration
 
         // The left (side) menu, edited the same way. Off until switched on.
         public UserMenuConfig LeftMenu { get; set; } = new UserMenuConfig();
+
+        // The Dashboard's menu, edited the same way. Its entries are known by
+        // their address ("stock:/dashboard/users"), not by their name.
+        public UserMenuConfig DashboardMenu { get; set; } = new UserMenuConfig();
 
         // The administrator's own links in the side menu (and, per link, the
         // top bar), in order. Null only while settings are being saved by a
